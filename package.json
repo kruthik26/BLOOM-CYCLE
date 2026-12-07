@@ -1,0 +1,16 @@
+{
+  "name": "bloom-cycle-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bloom Cycle — Sustainable Flower Recycling & Event Decoration E-Commerce Platform",
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm --prefix frontend run build && npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:backend": "npm --prefix backend run build",
+    "prisma:generate": "npm --prefix backend run prisma:generate",
+    "prisma:migrate": "npm --prefix backend run prisma:migrate",
+    "prisma:seed": "npm --prefix backend run prisma:seed"
+  }
+}

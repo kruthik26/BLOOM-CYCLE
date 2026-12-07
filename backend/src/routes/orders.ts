@@ -1,0 +1,348 @@
+import { Router } from 'express';
+import crypto from 'crypto';
+import { z } from 'zod';
+import { Order, PaymentWebhookEvent, Product } from '../models/index.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
+import { recordOrderReuseImpact } from '../services/impactService.js';
+import { sendBusinessNotificationEmail } from '../services/emailService.js';
+
+export const ordersRouter = Router();
+
+const checkoutSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1),
+        name: z.string().min(1),
+        quantity: z.number().int().positive(),
+        unitPriceInr: z.number().int().positive(),
+        reuseWeightKg: z.number().nonnegative().optional(),
+        customization: z.string().optional(),
+      })
+    )
+    .min(1),
+  shippingAddress: z.object({
+    fullName: z.string().min(2),
+    email: z.string().email(),
+    phone: z.string().min(8),
+    addressLine1: z.string().min(4),
+    city: z.string().min(2),
+    state: z.string().min(2),
+    pincode: z.string().min(5),
+    sameBilling: z.boolean().default(true),
+    billingAddress: z.string().optional(),
+  }),
+  discountCode: z.string().nullable().optional(),
+  subtotalInr: z.number().int().nonnegative(),
+  deliveryInr: z.number().int().nonnegative(),
+  totalInr: z.number().int().positive(),
+  paymentMethod: z.enum(['GPAY', 'PHONEPE', 'PAYTM', 'RAZORPAY', 'COD']).default('GPAY'),
+});
+
+/**
+ * Creates an order strictly in PENDING_PAYMENT state.
+ * Never simulates payment success.
+ */
+ordersRouter.post('/checkout', optionalAuth, async (req, res, next) => {
+  try {
+    const parsed = checkoutSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid checkout payload.', details: parsed.error.flatten() });
+      return;
+    }
+
+    const { items, shippingAddress, discountCode, subtotalInr, deliveryInr, totalInr, paymentMethod } = parsed.data;
+    const discountInr = Math.max(0, subtotalInr + deliveryInr - totalInr);
+
+    // Enrich items with configured reuseWeightKg from Product collection where available
+    const enrichedItems = await Promise.all(
+      items.map(async (item) => {
+        const productDoc = await Product.findOne({ productId: item.productId }).lean();
+        return {
+          ...item,
+          reuseWeightKg:
+            productDoc && typeof productDoc.reuseWeightKg === 'number' && productDoc.reuseWeightKg > 0
+              ? productDoc.reuseWeightKg
+              : Number(item.reuseWeightKg) > 0
+              ? Number(item.reuseWeightKg)
+              : 0.25,
+        };
+      })
+    );
+
+    const shippingStr = `${shippingAddress.addressLine1}, ${shippingAddress.city}, ${shippingAddress.state} - ${shippingAddress.pincode}`;
+    const billingStr = shippingAddress.sameBilling
+      ? shippingStr
+      : shippingAddress.billingAddress || shippingStr;
+
+    let razorpayOrderId: string | undefined;
+    const rzpKeyId = process.env.RAZORPAY_KEY_ID;
+    const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET;
+
+    if (paymentMethod !== 'COD' && rzpKeyId && rzpKeySecret) {
+      const auth = Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString('base64');
+      const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: totalInr * 100,
+          currency: 'INR',
+          receipt: `bc_${Date.now()}`,
+        }),
+      });
+      if (!rzpRes.ok) {
+        res.status(502).json({ error: 'Failed to create Razorpay payment order.' });
+        return;
+      }
+      const rzpOrder = (await rzpRes.json()) as { id: string };
+      razorpayOrderId = rzpOrder.id;
+    }
+
+    const order = await Order.create({
+      userId: req.user?.userId || undefined,
+      status: paymentMethod === 'COD' ? 'PROCESSING' : 'PENDING_PAYMENT',
+      items: enrichedItems,
+      subtotalInr,
+      discountInr,
+      deliveryInr,
+      totalInr,
+      discountCode: discountCode || undefined,
+      shippingName: shippingAddress.fullName,
+      shippingEmail: shippingAddress.email.trim().toLowerCase(),
+      shippingPhone: shippingAddress.phone,
+      shippingAddress: shippingStr,
+      billingAddress: billingStr,
+      payment: {
+        provider: paymentMethod === 'COD' ? 'CASH_ON_DELIVERY' : `RAZORPAY_${paymentMethod}`,
+        razorpayOrderId,
+        amountInr: totalInr,
+        status: 'CREATED',
+      },
+      impactRecorded: false,
+    });
+
+    const itemLines = enrichedItems
+      .map(
+        (i) =>
+          `- ${i.name} x ${i.quantity} (₹${i.unitPriceInr * i.quantity})${i.customization ? ` [${i.customization}]` : ''}`
+      )
+      .join('\n');
+
+    void sendBusinessNotificationEmail({
+      subject: `[Bloom Cycle New Order] #${String(order._id).slice(-6).toUpperCase()} — ₹${totalInr}`,
+      replyTo: shippingAddress.email,
+      text: `New Order Placed (Status: ${order.status})\n\nOrder ID: ${String(order._id)}\nCustomer: ${shippingAddress.fullName}\nEmail: ${shippingAddress.email}\nPhone: ${shippingAddress.phone}\nShipping Address: ${shippingStr}\n\nItems Ordered:\n${itemLines}\n\nTotal Payable: ₹${totalInr}`,
+    });
+
+    const adminWhatsapp = (process.env.BUSINESS_WHATSAPP_NUMBER || '919686331480').replace(/[^\d]/g, '');
+    const waText = encodeURIComponent(
+      `New Bloom Cycle Order #${String(order._id).slice(-6).toUpperCase()}\nCustomer: ${shippingAddress.fullName} (${shippingAddress.phone})\nPayment: ${paymentMethod}\nTotal: ₹${totalInr}\nItems:\n${itemLines}\nAddress: ${shippingStr}`
+    );
+    const whatsappNotifyUrl = `https://wa.me/${adminWhatsapp}?text=${waText}`;
+
+    res.status(201).json({
+      orderId: String(order._id),
+      status: order.status,
+      paymentMethod,
+      razorpayOrderId: razorpayOrderId || null,
+      razorpayKeyId: paymentMethod === 'COD' ? null : rzpKeyId || null,
+      whatsappNotifyUrl,
+      message:
+        paymentMethod === 'COD'
+          ? 'Cash on Delivery order placed! Pay in cash or UPI upon delivery.'
+          : razorpayOrderId
+          ? 'Order created in PENDING_PAYMENT. Complete payment via Razorpay Checkout.'
+          : 'Order saved in PENDING_PAYMENT. Configure RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET to initiate live payment.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Verifies Razorpay Checkout signature on the backend and automatically records
+ * flower waste reused & products made (idempotently).
+ */
+ordersRouter.post('/verify-payment', optionalAuth, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      orderId: z.string().min(1),
+      razorpay_order_id: z.string().min(1),
+      razorpay_payment_id: z.string().min(1),
+      razorpay_signature: z.string().min(1),
+    });
+
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid payment verification payload.' });
+      return;
+    }
+
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!secret) {
+      res.status(503).json({ error: 'Payment gateway credentials are not configured on server.' });
+      return;
+    }
+
+    const { orderId, razorpay_order_id, razorpay_payment_id, razorpay_signature } = parsed.data;
+    const expectedSig = crypto
+      .createHmac('sha256', secret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    if (expectedSig !== razorpay_signature) {
+      res.status(400).json({ error: 'Payment signature verification failed.' });
+      return;
+    }
+
+    const order = await Order.findByIdAndUpdate(
+      orderId,
+      {
+        $set: {
+          status: 'PAID',
+          'payment.status': 'VERIFIED',
+          'payment.razorpayOrderId': razorpay_order_id,
+          'payment.razorpayPaymentId': razorpay_payment_id,
+          'payment.razorpaySignature': razorpay_signature,
+          'payment.verifiedAt': new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!order) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+
+    // Automatically & idempotently record flower waste reused from verified product purchase
+    const impactResult = await recordOrderReuseImpact({
+      orderId: String(order._id),
+      paymentEventId: razorpay_payment_id,
+      actorId: req.user?.userId || 'RAZORPAY_CHECKOUT',
+    });
+
+    const paidLines = (order.items || [])
+      .map((i) => `- ${i.name} x ${i.quantity} (₹${i.unitPriceInr * i.quantity})`)
+      .join('\n');
+
+    void sendBusinessNotificationEmail({
+      subject: `[Bloom Cycle PAYMENT VERIFIED] #${String(order._id).slice(-6).toUpperCase()} — ₹${order.totalInr}`,
+      replyTo: order.shippingEmail,
+      text: `Payment Verified via Razorpay!\n\nOrder ID: ${String(order._id)}\nRazorpay Payment ID: ${razorpay_payment_id}\nCustomer: ${order.shippingName}\nEmail: ${order.shippingEmail}\nPhone: ${order.shippingPhone}\nShipping Address: ${order.shippingAddress}\n\nItems:\n${paidLines}\n\nTotal Paid: ₹${order.totalInr}`,
+    });
+
+    res.json({
+      verified: true,
+      orderId: String(order._id),
+      status: 'PAID',
+      impactApplied: impactResult.applied,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Razorpay Webhook endpoint with HMAC signature verification and duplicate-event protection.
+ */
+ordersRouter.post('/webhook/razorpay', async (req, res, next) => {
+  try {
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    const signature = req.headers['x-razorpay-signature'] as string | undefined;
+
+    if (!webhookSecret || !signature) {
+      res.status(400).json({ error: 'Missing webhook configuration or signature.' });
+      return;
+    }
+
+    const bodyStr = JSON.stringify(req.body);
+    const expected = crypto.createHmac('sha256', webhookSecret).update(bodyStr).digest('hex');
+
+    if (expected !== signature) {
+      res.status(400).json({ error: 'Invalid webhook signature.' });
+      return;
+    }
+
+    const eventType = req.body?.event as string;
+    const paymentEntity = req.body?.payload?.payment?.entity;
+    const rzpOrderId = paymentEntity?.order_id as string | undefined;
+    const rzpPaymentId = paymentEntity?.id as string | undefined;
+    const eventId =
+      (req.headers['x-razorpay-event-id'] as string | undefined) ||
+      `${eventType}:${rzpPaymentId || rzpOrderId || Date.now()}`;
+
+    // Idempotency check for duplicate webhooks
+    const alreadyProcessed = await PaymentWebhookEvent.findOne({ eventId });
+    if (alreadyProcessed) {
+      res.json({ received: true, duplicate: true });
+      return;
+    }
+
+    await PaymentWebhookEvent.create({
+      eventId,
+      eventType: eventType || 'unknown',
+      razorpayOrderId: rzpOrderId,
+    });
+
+    if (eventType === 'payment.captured' && rzpOrderId) {
+      const order = await Order.findOneAndUpdate(
+        { 'payment.razorpayOrderId': rzpOrderId },
+        {
+          $set: {
+            status: 'PAID',
+            'payment.status': 'VERIFIED',
+            'payment.razorpayPaymentId': rzpPaymentId,
+            'payment.verifiedAt': new Date(),
+          },
+        },
+        { new: true }
+      );
+
+      if (order) {
+        await recordOrderReuseImpact({
+          orderId: String(order._id),
+          paymentEventId: eventId,
+          actorId: 'RAZORPAY_WEBHOOK',
+        });
+      }
+    }
+
+    res.json({ received: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+ordersRouter.get('/my-orders', requireAuth, async (req, res, next) => {
+  try {
+    const orders = await Order.find({ userId: req.user!.userId }).sort({ createdAt: -1 }).lean();
+    res.json(orders);
+  } catch (err) {
+    next(err);
+  }
+});
+
+ordersRouter.post('/:id/return-request', requireAuth, async (req, res, next) => {
+  try {
+    const { reason } = z.object({ reason: z.string().min(5).max(500) }).parse(req.body);
+    const order = await Order.findOne({ _id: req.params.id, userId: req.user!.userId });
+    if (!order) {
+      res.status(404).json({ error: 'Order not found for this account.' });
+      return;
+    }
+
+    order.returnRequest = {
+      reason,
+      status: 'REQUESTED',
+      requestedAt: new Date(),
+    };
+    await order.save();
+    res.json({ order });
+  } catch (err) {
+    next(err);
+  }
+});
