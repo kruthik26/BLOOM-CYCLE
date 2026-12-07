@@ -36,14 +36,14 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-50 border-b border-forest/10 bg-cream/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3.5 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-3.5 lg:px-8">
         {/* Brand Logo */}
-        <Link to="/" className="group flex shrink-0 items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-forest text-cream shadow-soft transition-transform duration-300 group-hover:rotate-12">
-            <Flower2 className="h-5 w-5 text-gold" />
+        <Link to="/" className="group flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-forest text-cream shadow-soft transition-transform duration-300 group-hover:rotate-12 sm:h-10 sm:w-10">
+            <Flower2 className="h-4.5 w-4.5 text-gold sm:h-5 sm:w-5" />
           </div>
           <div>
-            <span className="font-display text-2xl font-semibold tracking-tight text-forest">
+            <span className="font-display text-lg font-semibold tracking-tight text-forest sm:text-2xl">
               Bloom Cycle
             </span>
             <p className="hidden text-[10px] uppercase tracking-[0.22em] text-earth sm:block">
@@ -85,9 +85,9 @@ export const Navbar: React.FC = () => {
         </nav>
 
         {/* Actions + Language Switcher */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          {/* Language Dropdown */}
-          <div className="flex items-center gap-1 rounded-full border border-forest/15 bg-white px-2.5 py-1.5 text-xs font-semibold text-forest">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
+          {/* Language Dropdown (shown in mobile drawer on < sm) */}
+          <div className="hidden items-center gap-1 rounded-full border border-forest/15 bg-white px-2.5 py-1.5 text-xs font-semibold text-forest sm:flex">
             <Globe className="h-3.5 w-3.5 text-leaf" />
             <select
               aria-label="Select Language"
@@ -104,13 +104,13 @@ export const Navbar: React.FC = () => {
             </select>
           </div>
 
-          {/* Theme Toggle (Light / Dark) */}
+          {/* Theme Toggle (Light / Dark - shown in mobile drawer on < sm) */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            className="flex h-10 items-center gap-1.5 rounded-full border border-forest/15 bg-white px-3 text-xs font-semibold text-forest transition-colors hover:bg-forest hover:text-cream"
+            className="hidden h-10 items-center gap-1.5 rounded-full border border-forest/15 bg-white px-3 text-xs font-semibold text-forest transition-colors hover:bg-forest hover:text-cream sm:flex"
           >
             {theme === 'dark' ? (
               <>
@@ -137,10 +137,10 @@ export const Navbar: React.FC = () => {
 
           <Link
             to="/cart"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-forest/15 bg-white text-forest transition-colors hover:bg-forest hover:text-cream"
+            className="relative flex h-9 w-9 items-center justify-center rounded-full border border-forest/15 bg-white text-forest transition-colors hover:bg-forest hover:text-cream sm:h-10 sm:w-10"
             aria-label="Shopping Cart"
           >
-            <ShoppingBag className="h-4.5 w-4.5" />
+            <ShoppingBag className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
             {cartCount > 0 && (
               <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-gold px-1 text-[11px] font-bold text-forest-900">
                 {cartCount}
@@ -150,7 +150,7 @@ export const Navbar: React.FC = () => {
 
           <Link
             to={user ? '/account' : '/auth'}
-            className="flex h-10 items-center gap-2 rounded-full border border-forest/15 bg-white px-3.5 text-xs font-semibold text-forest transition-colors hover:bg-forest hover:text-cream"
+            className="flex h-9 items-center gap-2 rounded-full border border-forest/15 bg-white px-2.5 text-xs font-semibold text-forest transition-colors hover:bg-forest hover:text-cream sm:h-10 sm:px-3.5"
             aria-label="User Account"
           >
             <User className="h-4 w-4" />
@@ -159,7 +159,7 @@ export const Navbar: React.FC = () => {
 
           <button
             onClick={() => setMobileOpen((o) => !o)}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-forest/15 bg-white text-forest xl:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-forest/15 bg-white text-forest sm:h-10 sm:w-10 xl:hidden"
             aria-label="Toggle Menu"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -196,33 +196,55 @@ export const Navbar: React.FC = () => {
                   </NavLink>
                 );
               })}
-              {/* Theme Toggle (Light / Dark) */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            className="flex h-10 items-center gap-1.5 rounded-full border border-forest/15 bg-white px-3 text-xs font-semibold text-forest transition-colors hover:bg-forest hover:text-cream"
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="h-4 w-4 text-gold" />
-                <span className="hidden md:inline">Light</span>
-              </>
-            ) : (
-              <>
-                <Moon className="h-4 w-4 text-plum" />
-                <span className="hidden md:inline">Dark</span>
-              </>
-            )}
-          </button>
+              {/* Mobile Controls: Language + Theme */}
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-forest/10 pt-3">
+                <div className="flex flex-1 items-center justify-between gap-2 rounded-xl border border-forest/15 bg-white px-3 py-2 text-xs font-semibold text-forest">
+                  <span className="flex items-center gap-1.5">
+                    <Globe className="h-3.5 w-3.5 text-leaf" />
+                    Language
+                  </span>
+                  <select
+                    aria-label="Select Language Mobile"
+                    data-no-translate="true"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
+                    className="cursor-pointer bg-transparent text-xs font-semibold text-forest focus:outline-none"
+                  >
+                    {LANGUAGE_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.native}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-          {user?.role === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className="flex items-center gap-1.5 rounded-xl border border-forest/15 bg-white px-3.5 py-2 text-xs font-semibold text-forest transition-colors hover:bg-forest hover:text-cream"
+                >
+                  {theme === 'dark' ? (
+                    <>
+                      <Sun className="h-4 w-4 text-gold" />
+                      <span>Light Mode</span>
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="h-4 w-4 text-plum" />
+                      <span>Dark Mode</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {user?.role === 'ADMIN' && (
                 <Link
                   to="/admin"
                   onClick={() => setMobileOpen(false)}
-                  className="rounded-xl px-4 py-2.5 text-sm font-semibold text-earth-dark hover:bg-forest/5"
+                  className="mt-1 flex items-center gap-2 rounded-xl bg-plum/10 px-4 py-2.5 text-sm font-semibold text-plum hover:bg-plum/20"
                 >
+                  <ShieldCheck className="h-4 w-4 text-magenta" />
                   Admin Dashboard
                 </Link>
               )}

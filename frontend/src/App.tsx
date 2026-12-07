@@ -30,9 +30,9 @@ export function App() {
     <AppProvider>
       <BrowserRouter>
         <SiteTranslator />
-        <div className="flex min-h-screen flex-col bg-cream text-forest">
+        <div className="flex min-h-screen flex-col overflow-x-hidden bg-cream text-forest">
           <Navbar />
-          <main className="flex-1">
+          <main className="flex-1 overflow-x-hidden">
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/shop" element={<ShopPage />} />

@@ -183,10 +183,10 @@ export const RotatingCategoryShowcase: React.FC = () => {
         {/* Rotating Orbit with Photos on All Nodes + Active Spotlight */}
         <div className="mt-12 grid items-center gap-10 lg:grid-cols-12">
           <div className="relative flex items-center justify-center py-8 lg:col-span-6">
-            <div className="relative h-80 w-80 sm:h-[400px] sm:w-[400px]">
+            <div className="relative mx-auto h-[270px] w-[270px] sm:h-[400px] sm:w-[400px]">
               <div className="absolute inset-0 rounded-full bg-gradient-to-br from-magenta/15 via-coral/15 to-amber-200/25 blur-xl" />
               <div className="absolute inset-6 rounded-full border border-dashed border-magenta/40 bg-white/35 backdrop-blur-sm" />
-              <div className="absolute inset-16 rounded-full border border-plum/15 bg-white/75 shadow-inner backdrop-blur-md" />
+              <div className="absolute inset-12 rounded-full border border-plum/15 bg-white/75 shadow-inner backdrop-blur-md sm:inset-16" />
 
               {/* Center featured medallion */}
               <motion.div
@@ -194,7 +194,7 @@ export const RotatingCategoryShowcase: React.FC = () => {
                 initial={prefersReducedMotion ? false : { scale: 0.92, opacity: 0.7 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ duration: 0.4 }}
-                className="absolute inset-20 flex flex-col items-center justify-center overflow-hidden rounded-full border-4 border-white bg-plum shadow-luxury"
+                className="absolute inset-16 flex flex-col items-center justify-center overflow-hidden rounded-full border-4 border-white bg-plum shadow-luxury sm:inset-20"
               >
                 <img
                   src={activeItem.image}
