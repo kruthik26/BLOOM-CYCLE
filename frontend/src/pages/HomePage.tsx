@@ -206,28 +206,39 @@ export const HomePage: React.FC = () => {
       {/* HERO SECTION — overlaps beneath the full Mango Leaf Thorana */}
       <section
         ref={heroRef}
-        className="relative flex min-h-[86vh] items-center overflow-hidden bg-gradient-to-br from-white via-stone-50 to-purple-50/40 pt-20 sm:pt-24"
+        className="relative flex min-h-[86vh] items-center overflow-hidden pt-20 sm:pt-24"
+        style={{ backgroundColor: 'var(--bc-bg)' }}
       >
         <MangoThorana />
 
-        {/* Parallax Floral Hero Backdrop with Half-Side Left Blur */}
+        {/* Full-Width Parallax Floral Hero Backdrop seamlessly blurred & blended into theme background */}
         <motion.div
           style={prefersReducedMotion ? undefined : { y: parallaxY }}
-          className="pointer-events-none absolute inset-y-0 right-0 w-full lg:w-[68%]"
+          className="pointer-events-none absolute inset-0 w-full"
         >
-          <div className="relative h-full w-full">
+          <div className="relative h-full w-full [mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.22)_32%,rgba(0,0,0,0.82)_68%,black_100%)]">
             <img
-              src="/images/home-hero-bg.jpg"
+              src="/images/events/marriage/02.jpg"
               alt="Bloom Cycle traditional floral mandap decoration"
-              className="h-full w-full object-cover object-center opacity-75 contrast-[1.02] saturate-[1.03]"
+              className="h-full w-full scale-[1.03] object-cover object-center opacity-80 blur-[1.5px] contrast-[1.04] saturate-[1.06]"
             />
-            <div
-              aria-hidden="true"
-              className="absolute inset-y-0 left-0 w-[62%] bg-white/35 backdrop-blur-md [mask-image:linear-gradient(to_right,black_35%,transparent_100%)]"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-white via-white/70 via-[26%] to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-white/70 via-transparent to-white/15" />
           </div>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(90deg, var(--bc-bg) 8%, color-mix(in srgb, var(--bc-bg) 72%, transparent) 38%, transparent 78%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(0deg, var(--bc-bg) 0%, transparent 28%, color-mix(in srgb, var(--bc-bg) 35%, transparent) 100%)',
+            }}
+          />
         </motion.div>
 
         <div className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
