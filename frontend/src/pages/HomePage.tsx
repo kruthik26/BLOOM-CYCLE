@@ -216,13 +216,17 @@ export const HomePage: React.FC = () => {
           style={prefersReducedMotion ? undefined : { y: parallaxY }}
           className="pointer-events-none absolute inset-0 w-full"
         >
-          <div className="relative h-full w-full [mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.22)_32%,rgba(0,0,0,0.82)_68%,black_100%)]">
+          <div className="relative h-full w-full [mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.28)_30%,rgba(0,0,0,0.88)_65%,black_100%)]">
             <img
-              src="/images/events/marriage/02.jpg"
+              src="/images/home-hero-bg.jpg"
               alt="Bloom Cycle traditional floral mandap decoration"
-              className="h-full w-full scale-[1.03] object-cover object-center opacity-80 blur-[1.5px] contrast-[1.04] saturate-[1.06]"
+              className="h-full w-full object-cover object-center opacity-85 contrast-[1.04] saturate-[1.06]"
             />
           </div>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 backdrop-blur-[2px] [mask-image:linear-gradient(to_right,black_0%,transparent_52%)]"
+          />
           <div
             aria-hidden="true"
             className="absolute inset-0"
