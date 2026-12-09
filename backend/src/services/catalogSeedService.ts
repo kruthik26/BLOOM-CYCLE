@@ -24,6 +24,24 @@ export async function ensureCatalogSeededInMongo(): Promise<void> {
       { ordered: false }
     );
     console.log(`[BloomCycle Seed] Populated ${SEED_PRODUCTS.length} products in MongoDB.`);
+  } else {
+    // Sync Agarbatti product images if they still point to old placeholder images
+    const agarbattiProducts = SEED_PRODUCTS.filter((p) => p.category === 'Agarbatti');
+    if (agarbattiProducts.length > 0) {
+      await Product.bulkWrite(
+        agarbattiProducts.map((p) => ({
+          updateOne: {
+            filter: {
+              productId: p.productId,
+              isDemo: true,
+              images: { $in: ['/images/cat-incense.jpg', '/images/prod-dhoop-rose-temple.jpg'] },
+            },
+            update: { $set: { images: p.images } },
+          },
+        })),
+        { ordered: false }
+      );
+    }
   }
 
   if (eventCount < 5 && SEED_EVENT_DESIGNS.length > 0) {

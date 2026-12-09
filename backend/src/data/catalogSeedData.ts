@@ -619,7 +619,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Hand-rolled incense sticks crafted from sacred marigold offerings with warm honeyed notes.",
     "images": [
-      "/images/cat-incense.jpg"
+      "/images/products/agarbatti/01.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -648,7 +648,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Delicate floral-resinous aroma made by sun-drying wedding roses and pure guggul.",
     "images": [
-      "/images/prod-dhoop-rose-temple.jpg"
+      "/images/products/agarbatti/02.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -677,7 +677,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Sweet, uplifting jasmine agarbatti rolled without synthetic dip perfumes or charcoal.",
     "images": [
-      "/images/cat-incense.jpg"
+      "/images/products/agarbatti/03.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -706,7 +706,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Meditative, woody-floral incense ideal for yoga studios and quiet morning rituals.",
     "images": [
-      "/images/prod-dhoop-rose-temple.jpg"
+      "/images/products/agarbatti/04.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -735,7 +735,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Classic temple fragrance reimagined using 100% recycled blossoms and khus root.",
     "images": [
-      "/images/cat-incense.jpg"
+      "/images/products/agarbatti/05.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -764,7 +764,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Crisp herbal-floral blend crafted from holy basil leaves and rescued festival garlands.",
     "images": [
-      "/images/prod-dhoop-rose-temple.jpg"
+      "/images/products/agarbatti/06.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -793,7 +793,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Luxurious, gentle smoke incense crafted for serene living spaces and guest welcomes.",
     "images": [
-      "/images/cat-incense.jpg"
+      "/images/products/agarbatti/07.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -822,7 +822,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Calming botanical sticks rolled from upcycled event lavender and chamomile blooms.",
     "images": [
-      "/images/prod-dhoop-rose-temple.jpg"
+      "/images/products/agarbatti/08.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -851,7 +851,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Grounding Himalayan cedarwood paired with sun-dried crimson hibiscus petals.",
     "images": [
-      "/images/cat-incense.jpg"
+      "/images/products/agarbatti/09.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",
@@ -880,7 +880,7 @@ export const SEED_PRODUCTS = [
     ],
     "description": "Curated box of 5 botanical blends with a handcrafted terracotta ash catcher.",
     "images": [
-      "/images/prod-dhoop-rose-temple.jpg"
+      "/images/products/agarbatti/10.jpg"
     ],
     "customizationOptions": [
       "Pack Size (40 / 80 / 160 Sticks)",

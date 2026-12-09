@@ -277,7 +277,7 @@ const CATEGORY_PRODUCT_IMAGES: Partial<Record<ProductCategory, string[]>> = {
   'Floral Photo Frames': buildPool('products/frames', 20),
   'Home Decor': buildPool('products/homedecor', 17),
   'Gift Hampers': buildPool('products/hampers', 21),
-  Agarbatti: ['/images/cat-incense.jpg', '/images/prod-dhoop-rose-temple.jpg'],
+  Agarbatti: buildPool('products/agarbatti', 21),
 };
 
 function getDistinctProductImage(
