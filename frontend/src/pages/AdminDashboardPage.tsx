@@ -1062,7 +1062,7 @@ export const AdminDashboardPage: React.FC = () => {
                           onChange={(e) => handleOrderStatusChange(o._id, e.target.value)}
                           className="rounded-lg border border-forest/20 bg-white px-2 py-1 text-[11px] font-semibold"
                         >
-                          {['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'].map(
+                          {['PENDING_PAYMENT', 'PAID', 'PACKED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'REFUNDED'].map(
                             (st) => (
                               <option key={st} value={st}>
                                 {st}

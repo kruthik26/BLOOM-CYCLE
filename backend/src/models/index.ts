@@ -201,7 +201,16 @@ export interface IOrderItem {
 
 export interface IOrder extends Document {
   userId?: mongoose.Types.ObjectId;
-  status: 'PENDING_PAYMENT' | 'PAID' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'REFUNDED';
+  status:
+    | 'PENDING_PAYMENT'
+    | 'PAID'
+    | 'PACKED'
+    | 'PROCESSING'
+    | 'SHIPPED'
+    | 'OUT_FOR_DELIVERY'
+    | 'DELIVERED'
+    | 'CANCELLED'
+    | 'REFUNDED';
   items: IOrderItem[];
   subtotalInr: number;
   discountInr: number;
@@ -238,7 +247,17 @@ const OrderSchema = new Schema<IOrder>(
     userId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
     status: {
       type: String,
-      enum: ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'],
+      enum: [
+        'PENDING_PAYMENT',
+        'PAID',
+        'PACKED',
+        'PROCESSING',
+        'SHIPPED',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'CANCELLED',
+        'REFUNDED',
+      ],
       default: 'PENDING_PAYMENT',
       index: true,
     },

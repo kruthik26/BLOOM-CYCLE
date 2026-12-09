@@ -86,7 +86,13 @@ type AccountTab =
   | 'addresses'
   | 'profile';
 
-const ORDER_STEPS = ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
+function getOrderTrackingStepIndex(status: string): number {
+  if (status === 'DELIVERED') return 4;
+  if (status === 'OUT_FOR_DELIVERY') return 3;
+  if (status === 'SHIPPED') return 2;
+  if (status === 'PACKED' || status === 'PROCESSING') return 1;
+  return 0;
+}
 
 export const AccountPage: React.FC = () => {
   const { user, token, logout, wishlist, products, savedAiDesigns, addToCart, toggleWishlist } =
@@ -502,7 +508,7 @@ export const AccountPage: React.FC = () => {
             </div>
           ) : (
             orders.map((order) => {
-              const stepIdx = Math.max(0, ORDER_STEPS.indexOf(order.status));
+              const stepIdx = getOrderTrackingStepIndex(order.status);
               return (
                 <div
                   key={order._id}
@@ -560,11 +566,11 @@ export const AccountPage: React.FC = () => {
 
                       <div className="grid gap-3 sm:grid-cols-5">
                         {[
-                          { key: 'PENDING_PAYMENT', title: '1. Order Placed', sub: 'Awaiting confirmation' },
-                          { key: 'PAID', title: '2. Payment Verified', sub: 'Confirmed & queued' },
-                          { key: 'PROCESSING', title: '3. Crafting & Packing', sub: 'Handcrafted by artisans' },
-                          { key: 'SHIPPED', title: '4. Shipped', sub: 'On the way to you' },
-                          { key: 'DELIVERED', title: '5. Delivered', sub: 'Enjoy your blooms' },
+                          { key: 'ORDERED', title: '1. Ordered', sub: 'Order received & confirmed' },
+                          { key: 'PACKED', title: '2. Packed', sub: 'Handcrafted & eco-packed' },
+                          { key: 'SHIPPED', title: '3. Shipped', sub: 'Dispatched from atelier' },
+                          { key: 'OUT_FOR_DELIVERY', title: '4. Out for Delivery', sub: 'Arriving soon' },
+                          { key: 'DELIVERED', title: '5. Delivered', sub: 'Delivered to you' },
                         ].map((step, idx) => {
                           const completed = idx < stepIdx || (idx === stepIdx && order.status === 'DELIVERED');
                           const current = idx === stepIdx && order.status !== 'DELIVERED';

@@ -337,6 +337,16 @@ ordersRouter.post('/:id/upi-status', optionalAuth, async (req, res, next) => {
         paymentEventId: `UPI_CONFIRMED:${String(order._id)}`,
         actorId: req.user?.userId || 'UPI_CHECKOUT',
       });
+
+      const itemsSummary = (order.items || [])
+        .map((i) => `- ${i.name} x ${i.quantity} (₹${i.unitPriceInr * i.quantity})`)
+        .join('\n');
+
+      void sendBusinessNotificationEmail({
+        subject: `[Bloom Cycle Order Confirmed] #${String(order._id).slice(-6).toUpperCase()} — PAID (₹${order.totalInr})`,
+        replyTo: order.shippingEmail,
+        text: `Payment Confirmed (Status: ORDERED / PAID)\n\nOrder ID: ${String(order._id)}\nCustomer: ${order.shippingName}\nEmail: ${order.shippingEmail}\nPhone: ${order.shippingPhone}\n\nItems:\n${itemsSummary}\n\nTotal Paid: ₹${order.totalInr}`,
+      });
     } else if (order.status === 'PENDING_PAYMENT') {
       order.status = 'CANCELLED';
       order.payment.status = 'FAILED';

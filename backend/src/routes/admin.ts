@@ -14,6 +14,7 @@ import {
   User,
 } from '../models/index.js';
 import { requireAdmin } from '../middleware/auth.js';
+import { sendBusinessNotificationEmail, sendEmail } from '../services/emailService.js';
 import {
   adjustImpactByAdmin,
   getOrCreateImpactStats,
@@ -143,7 +144,17 @@ adminRouter.get('/orders', async (_req, res, next) => {
 adminRouter.patch('/orders/:id/status', async (req, res, next) => {
   try {
     const status = z
-      .enum(['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'])
+      .enum([
+        'PENDING_PAYMENT',
+        'PAID',
+        'PACKED',
+        'PROCESSING',
+        'SHIPPED',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'CANCELLED',
+        'REFUNDED',
+      ])
       .parse(req.body.status);
 
     const updated = await Order.findByIdAndUpdate(req.params.id, { $set: { status } }, { new: true });
@@ -157,6 +168,26 @@ adminRouter.patch('/orders/:id/status', async (req, res, next) => {
       await recordOrderReuseImpact({
         orderId: String(updated._id),
         actorId: req.user?.userId,
+      });
+    }
+
+    const orderRef = String(updated._id).slice(-8).toUpperCase();
+    const itemLines = (updated.items || [])
+      .map((i) => `- ${i.name} x ${i.quantity} (₹${i.unitPriceInr * i.quantity})`)
+      .join('\n');
+    const readableStatus = status.replace(/_/g, ' ');
+
+    void sendBusinessNotificationEmail({
+      subject: `[Bloom Cycle Tracking Update] Order #${orderRef} -> ${readableStatus}`,
+      replyTo: updated.shippingEmail,
+      text: `Order #${orderRef} status updated to ${readableStatus}.\n\nCustomer: ${updated.shippingName} (${updated.shippingEmail})\nItems:\n${itemLines}\nTotal: ₹${updated.totalInr}`,
+    });
+
+    if (updated.shippingEmail) {
+      void sendEmail({
+        to: updated.shippingEmail,
+        subject: `Bloom Cycle Order #${orderRef} — ${readableStatus}`,
+        text: `Hi ${updated.shippingName},\n\nYour Bloom Cycle order #${orderRef} is now: ${readableStatus}.\n\nItems:\n${itemLines}\n\nTrack your order anytime in My Orders on Bloom Cycle.\n\nWarm regards,\nBloom Cycle Team`,
       });
     }
 
