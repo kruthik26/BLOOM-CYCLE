@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { ProductCard } from '../components/ProductCard';
 import { CUSTOMER_REVIEWS, CustomerReview } from '../data/reviews';
+import { recordProductView } from '../utils/viewTracker';
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -19,6 +20,12 @@ export const ProductDetailPage: React.FC = () => {
   const { products, addToCart, toggleWishlist, wishlist, user } = useApp();
 
   const product = products.find((p) => p.id === id);
+
+  useEffect(() => {
+    if (product) {
+      recordProductView(product);
+    }
+  }, [product?.id]);
   const [qty, setQty] = useState(1);
   const [selectedCustom, setSelectedCustom] = useState<string>('');
   const [added, setAdded] = useState(false);

@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Info, Search, X } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../data/eventDesigns';
 import { useApp } from '../context/AppContext';
 import { EventDesign } from '../types';
 import { EventDesignCard } from '../components/EventDesignCard';
+import { recordEventView } from '../utils/viewTracker';
 
 const PAGE_SIZE = 24;
 
@@ -14,6 +15,12 @@ export const EventCategoryPage: React.FC = () => {
   const { eventDesigns } = useApp();
 
   const categoryMeta = EVENT_CATEGORIES.find((c) => c.slug === slug);
+
+  useEffect(() => {
+    if (categoryMeta) {
+      recordEventView(categoryMeta.name);
+    }
+  }, [categoryMeta?.name]);
 
   const [search, setSearch] = useState('');
   const [styleFilter, setStyleFilter] = useState<string>('All');

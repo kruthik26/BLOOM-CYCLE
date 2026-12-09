@@ -7,6 +7,7 @@ import { WhatsAppFloat } from './components/WhatsAppFloat';
 import { AIChatWidget } from './components/AIChatWidget';
 import { FloralBurstOverlay } from './components/FloralBurstOverlay';
 import { SiteTranslator } from './components/SiteTranslator';
+import { ViewingNotificationToast } from './components/ViewingNotificationToast';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -56,6 +57,7 @@ export function App() {
           </main>
           <Footer />
           <AIChatWidget />
+          <ViewingNotificationToast />
           <WhatsAppFloat />
           <FloralBurstOverlay />
         </div>

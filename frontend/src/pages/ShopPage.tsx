@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, Info } from 'lucide-react';
+import { Search, SlidersHorizontal, Info, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PRODUCT_CATEGORIES } from '../data/products';
 import { ProductCard } from '../components/ProductCard';
+import { getSuggestedProducts } from '../utils/viewTracker';
 
 const PAGE_SIZE = 24;
 
@@ -46,6 +47,7 @@ export const ShopPage: React.FC = () => {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const suggestedProducts = useMemo(() => getSuggestedProducts(products, 4), [products]);
 
   const handleCategoryChange = (cat: string) => {
     setSelectedCategory(cat);
@@ -75,6 +77,21 @@ export const ShopPage: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {/* Personalized Suggestions Based on Viewing History */}
+      {suggestedProducts.length > 0 && (
+        <section className="mt-8 rounded-2xl border border-magenta/20 bg-blush/35 p-5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-magenta">
+            <Sparkles className="h-4 w-4" />
+            Suggested Based on Your Viewing
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {suggestedProducts.map((product) => (
+              <ProductCard key={`sug-${product.id}`} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Filters & Search */}
       <div className="mt-8 grid gap-4 rounded-2xl border border-forest/10 bg-white p-5 shadow-soft lg:grid-cols-12">
