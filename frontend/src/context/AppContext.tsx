@@ -367,7 +367,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const id = String(raw.designId || raw.id || '');
     const estimated = Number(raw.estimatedPriceInr || 0);
     const rangeStr = String(raw.priceRangeInr || '');
-    const nums = rangeStr.match(/\d+/g)?.map(Number) || [];
+    const nums = rangeStr.replace(/,/g, '').match(/\d+/g)?.map(Number) || [];
     const priceMinInr = nums[0] || estimated || 45000;
     const priceMaxInr = nums[1] || Math.round(priceMinInr * 1.6);
     return {
