@@ -317,6 +317,38 @@ ordersRouter.post('/webhook/razorpay', async (req, res, next) => {
   }
 });
 
+ordersRouter.post('/:id/upi-status', optionalAuth, async (req, res, next) => {
+  try {
+    const { outcome } = z.object({ outcome: z.enum(['PAID', 'FAILED']) }).parse(req.body);
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+
+    if (outcome === 'PAID') {
+      order.status = 'PAID';
+      order.payment.status = 'VERIFIED';
+      order.payment.verifiedAt = new Date();
+      await order.save();
+
+      await recordOrderReuseImpact({
+        orderId: String(order._id),
+        paymentEventId: `UPI_CONFIRMED:${String(order._id)}`,
+        actorId: req.user?.userId || 'UPI_CHECKOUT',
+      });
+    } else if (order.status === 'PENDING_PAYMENT') {
+      order.status = 'CANCELLED';
+      order.payment.status = 'FAILED';
+      await order.save();
+    }
+
+    res.json({ orderId: String(order._id), status: order.status });
+  } catch (err) {
+    next(err);
+  }
+});
+
 ordersRouter.get('/my-orders', requireAuth, async (req, res, next) => {
   try {
     const orders = await Order.find({ userId: req.user!.userId }).sort({ createdAt: -1 }).lean();

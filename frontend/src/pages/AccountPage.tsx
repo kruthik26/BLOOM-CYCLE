@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Award,
   Calendar,
@@ -92,8 +92,14 @@ export const AccountPage: React.FC = () => {
   const { user, token, logout, wishlist, products, savedAiDesigns, addToCart, toggleWishlist } =
     useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') as AccountTab | null;
 
-  const [activeTab, setActiveTab] = useState<AccountTab>('sustainability');
+  const [activeTab, setActiveTab] = useState<AccountTab>(
+    initialTab && ['sustainability', 'orders', 'events', 'custom', 'wishlist', 'addresses', 'profile'].includes(initialTab)
+      ? initialTab
+      : 'sustainability'
+  );
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [bookings, setBookings] = useState<BackendBooking[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);

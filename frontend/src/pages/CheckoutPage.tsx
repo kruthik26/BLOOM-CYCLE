@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   CreditCard,
   Lock,
   MessageCircle,
   QrCode,
   ShieldCheck,
   Smartphone,
+  XCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SITE_CONFIG } from '../data/siteConfig';
@@ -63,6 +65,7 @@ function loadRazorpayScript(): Promise<boolean> {
 export const CheckoutPage: React.FC = () => {
   const { cart, cartSubtotal, token, clearCart, refreshImpactFromBackend } = useApp();
   const location = useLocation();
+  const navigate = useNavigate();
   const state = (location.state as {
     appliedCode?: string | null;
     discountAmount?: number;
@@ -101,7 +104,78 @@ export const CheckoutPage: React.FC = () => {
     methodLabel?: string;
     message: string;
   } | null>(null);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(59);
+  const [paymentOutcome, setPaymentOutcome] = useState<'PENDING' | 'SUCCESS' | 'FAILED'>('PENDING');
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [error, setError] = useState('');
+
+  const isUpiPaymentFlow = Boolean(orderResult && (orderResult.qrDataUrl || orderResult.upiDeepLink));
+
+  useEffect(() => {
+    if (!isUpiPaymentFlow || !orderResult || paymentOutcome !== 'PENDING') return;
+
+    setQrSecondsLeft(59);
+    const timer = window.setInterval(() => {
+      setQrSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          setPaymentOutcome('FAILED');
+          setOrderResult((curr) =>
+            curr
+              ? {
+                  ...curr,
+                  status: 'FAILED',
+                  message: 'QR code expired after 1 minute. Transaction Failed.',
+                }
+              : curr
+          );
+          void fetch(`/api/orders/${orderResult.orderId}/upi-status`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ outcome: 'FAILED' }),
+          }).catch(() => {});
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [isUpiPaymentFlow, orderResult?.orderId, paymentOutcome, token]);
+
+  const handleConfirmUpiPayment = async () => {
+    if (!orderResult || confirmingPayment || paymentOutcome !== 'PENDING') return;
+    setConfirmingPayment(true);
+    try {
+      await fetch(`/api/orders/${orderResult.orderId}/upi-status`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ outcome: 'PAID' }),
+      }).catch(() => {});
+      await refreshImpactFromBackend();
+      setPaymentOutcome('SUCCESS');
+      setOrderResult((curr) =>
+        curr
+          ? {
+              ...curr,
+              status: 'PAID',
+              message: 'Transaction Successful! Redirecting you to My Orders...',
+            }
+          : curr
+      );
+      window.setTimeout(() => {
+        navigate('/account?tab=orders');
+      }, 2000);
+    } finally {
+      setConfirmingPayment(false);
+    }
+  };
 
   if (cart.length === 0 && !orderResult) {
     return (
@@ -154,6 +228,8 @@ export const CheckoutPage: React.FC = () => {
 
       // Cash on Delivery (COD) confirmation
       if (paymentMethod === 'COD') {
+        setQrSecondsLeft(59);
+        setPaymentOutcome('PENDING');
         clearCart();
         setOrderResult({
           orderId: data.orderId,
@@ -180,6 +256,8 @@ export const CheckoutPage: React.FC = () => {
             ? 'PhonePe'
             : 'Paytm';
 
+        setQrSecondsLeft(59);
+        setPaymentOutcome('PENDING');
         clearCart();
         await refreshImpactFromBackend();
         setOrderResult({
@@ -275,7 +353,9 @@ export const CheckoutPage: React.FC = () => {
                 setError(verifyData.error || 'Razorpay signature verification failed.');
                 return;
               }
-              clearCart();
+              setQrSecondsLeft(59);
+        setPaymentOutcome('PENDING');
+        clearCart();
               await refreshImpactFromBackend();
               setOrderResult({
                 orderId: data.orderId,
@@ -326,17 +406,49 @@ export const CheckoutPage: React.FC = () => {
   };
 
   if (orderResult) {
+    const isFailed = paymentOutcome === 'FAILED' || orderResult.status === 'FAILED';
+    const isSuccess = paymentOutcome === 'SUCCESS' || orderResult.status === 'PAID';
+    const formattedCountdown = `0.${String(qrSecondsLeft).padStart(2, '0')}`;
+
     return (
       <div className="mx-auto max-w-2xl px-4 py-20">
-        <div className="rounded-3xl border border-gold/40 bg-white p-8 text-center shadow-soft">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-gold/20 text-earth-dark">
-            <CheckCircle2 className="h-7 w-7" />
+        <div
+          className={`rounded-3xl border bg-white p-8 text-center shadow-soft ${
+            isFailed ? 'border-red-300' : isSuccess ? 'border-leaf/40' : 'border-gold/40'
+          }`}
+        >
+          <div
+            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
+              isFailed
+                ? 'bg-red-100 text-red-700'
+                : isSuccess
+                ? 'bg-leaf/15 text-leaf-dark'
+                : 'bg-gold/20 text-earth-dark'
+            }`}
+          >
+            {isFailed ? (
+              <XCircle className="h-7 w-7" />
+            ) : (
+              <CheckCircle2 className="h-7 w-7" />
+            )}
           </div>
-          <span className="mt-4 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
-            Status: {orderResult.status}
+          <span
+            className={`mt-4 inline-block rounded-full px-3 py-1 text-xs font-semibold ${
+              isFailed
+                ? 'bg-red-100 text-red-800'
+                : isSuccess
+                ? 'bg-leaf/15 text-leaf-dark'
+                : 'bg-amber-100 text-amber-900'
+            }`}
+          >
+            Status: {isFailed ? 'TRANSACTION FAILED' : isSuccess ? 'TRANSACTION SUCCESSFUL' : orderResult.status}
           </span>
           <h1 className="mt-3 font-display text-3xl font-semibold text-forest">
-            Order Created — Awaiting Payment Verification
+            {isFailed
+              ? 'Transaction Failed'
+              : isSuccess
+              ? 'Transaction Successful'
+              : 'Order Created — Awaiting Payment Verification'}
           </h1>
           <p className="mt-2 text-sm text-forest/75">{orderResult.message}</p>
           <div className="mt-6 rounded-2xl bg-cream p-4 text-left text-xs text-forest/80">
@@ -353,11 +465,17 @@ export const CheckoutPage: React.FC = () => {
             </p>
           </div>
 
-          {orderResult.qrDataUrl && !orderResult.isMobile && (
+          {!isFailed && !isSuccess && orderResult.qrDataUrl && !orderResult.isMobile && (
             <div className="mt-6 rounded-2xl border border-plum/15 bg-cream p-5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-magenta">
-                <QrCode className="h-4 w-4" />
-                Scan &amp; Pay via {orderResult.methodLabel || 'UPI'}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-magenta">
+                  <QrCode className="h-4 w-4" />
+                  Scan &amp; Pay via {orderResult.methodLabel || 'UPI'}
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700">
+                  <Clock className="h-3.5 w-3.5" />
+                  QR Valid: {formattedCountdown}
+                </div>
               </div>
               <div className="mt-3 flex justify-center">
                 <img
@@ -370,26 +488,64 @@ export const CheckoutPage: React.FC = () => {
                 Admin UPI ID: <strong>{SITE_CONFIG.upiId}</strong> · Amount:{' '}
                 <strong>₹{(orderResult.paidAmount ?? finalTotal).toLocaleString('en-IN')}</strong>
               </p>
+              <button
+                type="button"
+                onClick={handleConfirmUpiPayment}
+                disabled={confirmingPayment}
+                className="btn-primary mt-4 w-full sm:w-auto"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {confirmingPayment ? 'Confirming...' : 'I Have Completed Payment'}
+              </button>
             </div>
           )}
 
-          {orderResult.isMobile && orderResult.upiDeepLink && (
-            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-              <a
-                href={orderResult.upiDeepLink}
-                className="btn-primary inline-flex items-center gap-2 text-xs"
-              >
-                <Smartphone className="h-4 w-4" />
-                Open {orderResult.methodLabel || 'UPI'} App
-              </a>
-              {orderResult.upiUri && (
+          {!isFailed && !isSuccess && orderResult.isMobile && orderResult.upiDeepLink && (
+            <div className="mt-5 space-y-3">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700">
+                <Clock className="h-3.5 w-3.5" />
+                Payment Link Valid: {formattedCountdown}
+              </div>
+              <div className="flex flex-wrap justify-center gap-2.5">
                 <a
-                  href={orderResult.upiUri}
-                  className="btn-secondary inline-flex items-center gap-2 text-xs"
+                  href={orderResult.upiDeepLink}
+                  className="btn-primary inline-flex items-center gap-2 text-xs"
                 >
-                  Choose Any UPI App
+                  <Smartphone className="h-4 w-4" />
+                  Open {orderResult.methodLabel || 'UPI'} App
                 </a>
-              )}
+                {orderResult.upiUri && (
+                  <a
+                    href={orderResult.upiUri}
+                    className="btn-secondary inline-flex items-center gap-2 text-xs"
+                  >
+                    Choose Any UPI App
+                  </a>
+                )}
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={handleConfirmUpiPayment}
+                  disabled={confirmingPayment}
+                  className="btn-gold text-xs"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {confirmingPayment ? 'Confirming...' : 'I Have Completed Payment'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isFailed && (
+            <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-800">
+              The 1-minute UPI QR code timer expired (`0.00`). No payment was recorded — please try your order again.
+            </div>
+          )}
+
+          {isSuccess && (
+            <div className="mt-6 rounded-2xl border border-leaf/30 bg-leaf/10 p-4 text-xs font-medium text-leaf-dark">
+              Payment received! Returning you to <strong>My Orders</strong>...
             </div>
           )}
 
@@ -397,20 +553,28 @@ export const CheckoutPage: React.FC = () => {
             Order summary has been sent to <strong>{SITE_CONFIG.businessEmail}</strong>.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {orderResult.whatsappNotifyUrl && (
-              <a
-                href={orderResult.whatsappNotifyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-full bg-leaf px-6 py-3 text-xs font-semibold text-white shadow-soft hover:bg-leaf-dark"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Send Order Alert on WhatsApp ({SITE_CONFIG.phone})
-              </a>
+            {isSuccess ? (
+              <Link to="/account?tab=orders" className="btn-primary">
+                Go to My Orders
+              </Link>
+            ) : (
+              <>
+                {orderResult.whatsappNotifyUrl && !isFailed && (
+                  <a
+                    href={orderResult.whatsappNotifyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full bg-leaf px-6 py-3 text-xs font-semibold text-white shadow-soft hover:bg-leaf-dark"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    Send Order Alert on WhatsApp ({SITE_CONFIG.phone})
+                  </a>
+                )}
+                <Link to="/shop" className="btn-primary">
+                  {isFailed ? 'Try Again in Shop' : 'Continue Exploring'}
+                </Link>
+              </>
             )}
-            <Link to="/shop" className="btn-primary">
-              Continue Exploring
-            </Link>
           </div>
         </div>
       </div>
