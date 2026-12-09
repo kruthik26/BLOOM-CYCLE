@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -26,10 +26,19 @@ import { AccountPage } from './pages/AccountPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { PolicyPage } from './pages/PolicyPage';
 
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [pathname, search]);
+  return null;
+}
+
 export function App() {
   return (
     <AppProvider>
       <BrowserRouter>
+        <ScrollToTop />
         <SiteTranslator />
         <div className="flex min-h-screen flex-col overflow-x-hidden bg-cream text-forest">
           <Navbar />

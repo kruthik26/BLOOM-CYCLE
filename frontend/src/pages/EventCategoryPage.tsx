@@ -17,10 +17,18 @@ export const EventCategoryPage: React.FC = () => {
   const categoryMeta = EVENT_CATEGORIES.find((c) => c.slug === slug);
 
   useEffect(() => {
+    setSearch('');
+    setStyleFilter('All');
+    setVenueFilter('All');
+    setSizeFilter('All');
+    setColorFilter('All');
+    setFlowerFilter('All');
+    setPage(1);
+    setInspectDesign(null);
     if (categoryMeta) {
       recordEventView(categoryMeta.name);
     }
-  }, [categoryMeta?.name]);
+  }, [slug, categoryMeta?.name]);
 
   const [search, setSearch] = useState('');
   const [styleFilter, setStyleFilter] = useState<string>('All');
