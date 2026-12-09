@@ -10,6 +10,7 @@ import { bookingsRouter, enquiriesRouter } from './routes/bookings.js';
 import { aiRouter } from './routes/ai.js';
 import { adminRouter } from './routes/admin.js';
 import { catalogRouter } from './routes/catalog.js';
+import { ensureCatalogSeededInMongo } from './services/catalogSeedService.js';
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
@@ -55,6 +56,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 async function start() {
   try {
     await connectDB();
+    await ensureCatalogSeededInMongo();
   } catch (err) {
     console.warn(
       '[BloomCycle DB Warning] Could not connect to MongoDB on startup:',
