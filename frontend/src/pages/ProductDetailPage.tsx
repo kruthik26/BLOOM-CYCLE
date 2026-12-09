@@ -13,6 +13,8 @@ import { useApp } from '../context/AppContext';
 import { ProductCard } from '../components/ProductCard';
 import { CUSTOMER_REVIEWS, CustomerReview } from '../data/reviews';
 import { recordProductView } from '../utils/viewTracker';
+import { Product } from '../types';
+import { getLocalProductRecommendations } from '../utils/recommendations';
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -20,12 +22,45 @@ export const ProductDetailPage: React.FC = () => {
   const { products, addToCart, toggleWishlist, wishlist, user } = useApp();
 
   const product = products.find((p) => p.id === id);
+  const [youMayAlsoLike, setYouMayAlsoLike] = useState<Product[]>([]);
+  const [frequentlyViewedTogether, setFrequentlyViewedTogether] = useState<Product[]>([]);
+  const [addedRecId, setAddedRecId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (product) {
-      recordProductView(product);
-    }
-  }, [product?.id]);
+    if (!product) return;
+    recordProductView(product);
+
+    const localRecs = getLocalProductRecommendations(product, products, 4);
+    setYouMayAlsoLike(localRecs.youMayAlsoLike);
+    setFrequentlyViewedTogether(localRecs.frequentlyViewedTogether);
+
+    let active = true;
+    fetch(
+      `/api/catalog/recommendations?productId=${encodeURIComponent(product.id)}&category=${encodeURIComponent(product.category)}&limit=4`
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const byId = new Map(products.map((p) => [p.id, p]));
+        const mapList = (rawList: Array<{ productId?: string }>) =>
+          rawList
+            .map((r) => byId.get(String(r.productId || '')))
+            .filter((p): p is Product => Boolean(p) && p!.id !== product.id);
+
+        const apiLike = Array.isArray(data.youMayAlsoLike) ? mapList(data.youMayAlsoLike) : [];
+        const apiTogether = Array.isArray(data.frequentlyViewedTogether)
+          ? mapList(data.frequentlyViewedTogether)
+          : [];
+
+        if (apiLike.length > 0) setYouMayAlsoLike(apiLike);
+        if (apiTogether.length > 0) setFrequentlyViewedTogether(apiTogether);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [product?.id, products]);
   const [qty, setQty] = useState(1);
   const [selectedCustom, setSelectedCustom] = useState<string>('');
   const [added, setAdded] = useState(false);
@@ -78,9 +113,6 @@ export const ProductDetailPage: React.FC = () => {
   }
 
   const isWished = wishlist.includes(product.id);
-  const related = products
-    .filter((p) => p.category === product.category && p.id !== product.id)
-    .slice(0, 4);
 
   const handleAdd = () => {
     addToCart(product, qty, selectedCustom || product.customizationOptions[0]);
@@ -383,16 +415,116 @@ export const ProductDetailPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Related Products */}
-      {related.length > 0 && (
+      {/* Section 1: You May Also Like (Same Category, Dynamic & Non-Repetitive) */}
+      {youMayAlsoLike.length > 0 && (
         <section className="mt-20 border-t border-forest/10 pt-14">
-          <h2 className="font-display text-3xl font-semibold text-forest">
-            More from {product.category}
-          </h2>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-[0.2em] text-earth">
+                More from {product.category}
+              </span>
+              <h2 className="mt-1 font-display text-3xl font-semibold text-forest">
+                You May Also Like
+              </h2>
+            </div>
+            <Link
+              to={`/shop?category=${encodeURIComponent(product.category)}`}
+              className="text-xs font-semibold text-magenta hover:underline"
+            >
+              Explore all {product.category} →
+            </Link>
+          </div>
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {related.map((p) => (
-              <ProductCard key={p.id} product={p} />
+            {youMayAlsoLike.map((p) => (
+              <ProductCard key={`like-${p.id}`} product={p} />
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Section 2: Frequently Viewed Together (Complementary Related Categories + Individual Add to Cart) */}
+      {frequentlyViewedTogether.length > 0 && (
+        <section className="mt-16 rounded-3xl border border-forest/10 bg-white/90 p-6 shadow-soft sm:p-8">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-[0.2em] text-leaf-dark">
+                Complete Your Ritual
+              </span>
+              <h2 className="mt-1 font-display text-3xl font-semibold text-forest">
+                Frequently Viewed Together
+              </h2>
+              <p className="mt-1 text-xs text-forest/70">
+                Complementary eco-friendly items curated to pair with {product.name}.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {frequentlyViewedTogether.map((item) => {
+              const isAddedNow = addedRecId === item.id;
+              return (
+                <div
+                  key={`fvt-${item.id}`}
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-forest/10 bg-cream/60 shadow-soft transition-all duration-200 will-change-transform hover:-translate-y-1 hover:shadow-card"
+                >
+                  <Link
+                    to={`/shop/${item.id}`}
+                    className="relative aspect-[4/3] overflow-hidden bg-cream-200"
+                  >
+                    <img
+                      src={item.imageUrl}
+                      alt={item.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                    <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-semibold text-forest shadow-sm">
+                      {item.category}
+                    </span>
+                  </Link>
+                  <div className="flex flex-1 flex-col p-4">
+                    <Link
+                      to={`/shop/${item.id}`}
+                      className="font-display text-lg font-semibold leading-snug text-forest hover:text-magenta line-clamp-2"
+                    >
+                      {item.name}
+                    </Link>
+                    <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+                      <span className="text-base font-bold text-forest">
+                        ₹{item.priceInr.toLocaleString('en-IN')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          addToCart(item, 1);
+                          setAddedRecId(item.id);
+                          window.setTimeout(() => {
+                            setAddedRecId((curr) => (curr === item.id ? null : curr));
+                          }, 1800);
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors ${
+                          isAddedNow
+                            ? 'bg-leaf text-white'
+                            : 'bg-forest text-cream hover:bg-magenta'
+                        }`}
+                      >
+                        {isAddedNow ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            Added
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingBag className="h-3.5 w-3.5" />
+                            Add to Cart
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
