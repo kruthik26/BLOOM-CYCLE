@@ -63,18 +63,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-40px' }}
-      transition={{ duration: 0.45 }}
-      className={`group flex flex-col overflow-hidden rounded-2xl border shadow-soft transition-all duration-300 hover:-translate-y-1 hover:shadow-card ${theme.card}`}
+      viewport={{ once: true, margin: '-30px' }}
+      transition={{ duration: 0.28, ease: 'easeOut' }}
+      className={`group flex flex-col overflow-hidden rounded-2xl border shadow-soft transition-all duration-200 will-change-transform hover:-translate-y-1 hover:shadow-card ${theme.card}`}
     >
       <Link to={`/shop/${product.id}`} className="relative aspect-[4/3] overflow-hidden bg-cream-200">
         <img
           src={product.imageUrl}
           alt={product.name}
           loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+          decoding="async"
+          className="h-full w-full object-cover transition-transform duration-300 will-change-transform group-hover:scale-105"
         />
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           {product.isSampleCatalog && (

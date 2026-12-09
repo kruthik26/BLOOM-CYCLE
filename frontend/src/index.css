@@ -8,8 +8,12 @@
     overflow-x: hidden;
     font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
     background: linear-gradient(180deg, #FAF8FC 0%, #F5F2F8 55%, #F8F6FA 100%);
-    background-attachment: fixed;
     color: #3B1237;
+  }
+
+  a, button, select, input, textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -47,7 +51,7 @@
   }
 
   .card-luxury {
-    @apply rounded-2xl border border-plum/10 bg-white shadow-soft transition-all duration-300 hover:-translate-y-1 hover:shadow-card;
+    @apply rounded-2xl border border-plum/10 bg-white shadow-soft transition-all duration-200 will-change-transform hover:-translate-y-1 hover:shadow-card;
   }
 
   .badge-demo {
@@ -93,7 +97,6 @@ html.dark {
   --bc-text: #F7EEF6;
   --bc-text-muted: rgba(247, 238, 246, 0.8);
   background: linear-gradient(180deg, #150918 0%, #1E0E23 55%, #130816 100%);
-  background-attachment: fixed;
   color: var(--bc-text);
 }
 

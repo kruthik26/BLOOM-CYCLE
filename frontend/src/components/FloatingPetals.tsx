@@ -10,10 +10,12 @@ const PETAL_COLORS = ['#9E1F63', '#F06449', '#F4B0C1', '#52B788', '#D29ECC', '#F
 
 export const FloatingPetals: React.FC<FloatingPetalsProps> = ({ count = 16, className = '' }) => {
   const prefersReducedMotion = useReducedMotion();
+  const effectiveCount =
+    typeof window !== 'undefined' && window.innerWidth < 768 ? Math.min(count, 8) : count;
 
   const items = useMemo(
     () =>
-      Array.from({ length: count }, (_, i) => ({
+      Array.from({ length: effectiveCount }, (_, i) => ({
         id: i,
         isBlossom: i % 3 === 0,
         left: `${(i * 6.9 + 3) % 95}%`,
@@ -24,7 +26,7 @@ export const FloatingPetals: React.FC<FloatingPetalsProps> = ({ count = 16, clas
         drift: (i % 2 === 0 ? 1 : -1) * (28 + (i % 4) * 16),
         rotateEnd: (i % 2 === 0 ? 1 : -1) * (180 + (i % 5) * 45),
       })),
-    [count]
+    [effectiveCount]
   );
 
   if (prefersReducedMotion) {
@@ -52,7 +54,13 @@ export const FloatingPetals: React.FC<FloatingPetalsProps> = ({ count = 16, clas
             repeat: Infinity,
             ease: 'linear',
           }}
-          style={{ left: p.left, position: 'absolute', top: -30 }}
+          style={{
+            left: p.left,
+            position: 'absolute',
+            top: -30,
+            willChange: 'transform, opacity',
+            transform: 'translate3d(0, 0, 0)',
+          }}
         >
           {p.isBlossom ? (
             <svg

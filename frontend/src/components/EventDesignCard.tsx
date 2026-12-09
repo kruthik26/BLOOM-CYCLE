@@ -52,11 +52,11 @@ export const EventDesignCard: React.FC<EventDesignCardProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-30px' }}
-      transition={{ duration: 0.4 }}
-      className={`group flex flex-col overflow-hidden rounded-2xl border shadow-soft transition-all duration-300 hover:-translate-y-1 hover:shadow-card ${theme.card}`}
+      transition={{ duration: 0.28, ease: 'easeOut' }}
+      className={`group flex flex-col overflow-hidden rounded-2xl border shadow-soft transition-all duration-200 will-change-transform hover:-translate-y-1 hover:shadow-card ${theme.card}`}
     >
       <div
         onClick={() => onInspect?.(design)}
@@ -66,7 +66,8 @@ export const EventDesignCard: React.FC<EventDesignCardProps> = ({
           src={design.imageUrl}
           alt={design.name}
           loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+          decoding="async"
+          className="h-full w-full object-cover transition-transform duration-300 will-change-transform group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-forest-900/60 via-transparent to-transparent" />
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
