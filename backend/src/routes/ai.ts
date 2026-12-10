@@ -128,16 +128,33 @@ aiRouter.post('/design', optionalAuth, async (req, res, next) => {
       parsed.data;
 
     const apiKey = getAiApiKey();
-    let planSummary = `Illustrative ${style.toLowerCase()} ${eventType.toLowerCase()} concept in ${colorTheme} within ₹${budgetInr.toLocaleString('en-IN')}: Combines temple-rescued floral garlands, foam-free reclaimed wood framing, and reusable brass accents—with post-event flower collection for upcycling.`;
-    let materials = [
-      'Temple-rescued marigold & jasmine garlands',
-      'Foam-free reclaimed wood & bamboo framing',
-      'Hammered brass urlis & organic cotton drapes',
-    ];
+    const tierLabel =
+      budgetInr <= 35000 ? 'Intimate' : budgetInr <= 85000 ? 'Signature' : 'Grand Luxury';
+    let planSummary = `Illustrative ${tierLabel} ${style.toLowerCase()} ${eventType.toLowerCase()} concept in ${colorTheme} within ₹${budgetInr.toLocaleString('en-IN')}: Combines temple-rescued floral garlands, foam-free reclaimed wood framing, and reusable brass accents—with post-event flower collection for upcycling.`;
+    let materials =
+      style === 'Minimalist'
+        ? [
+            `Hand-selected ${colorTheme.toLowerCase()} rescued blooms`,
+            'Reclaimed bamboo & raw linen drapes',
+            'Upcycled glass bottles & terracotta vessels',
+          ]
+        : style === 'Luxury'
+        ? [
+            `Cascading ${colorTheme.toLowerCase()} temple & wedding garlands`,
+            'Carved reclaimed teak mandap & jaali panels',
+            'Hammered brass urlis & soy floral pillar candles',
+          ]
+        : [
+            `Temple-rescued marigold & jasmine garlands (${colorTheme})`,
+            'Foam-free reclaimed wood & bamboo framing',
+            'Hammered brass urlis & organic cotton drapes',
+          ];
     let arrangements = [
-      `Entrance arch with cascading ${colorTheme.toLowerCase()} recycled petals`,
-      `Main stage backdrop tailored to ${style.toLowerCase()} aesthetic`,
-      'Guest tables with soy floral candles & brass petal bowls',
+      `${tierLabel} ${style.toLowerCase()} entrance arch with ${colorTheme.toLowerCase()} recycled petals`,
+      `Main ${eventType.toLowerCase()} stage backdrop tailored to ${style.toLowerCase()} aesthetic`,
+      budgetInr >= 75000
+        ? 'Multi-tier floral chandelier, pathway urlis & bespoke guest favor hampers'
+        : 'Guest tables with soy floral candles & brass petal bowls',
     ];
     let poweredBy = 'Bloom Cycle Structured Planner';
 

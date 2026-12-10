@@ -53,29 +53,80 @@ export const AIStudioPage: React.FC = () => {
     setLoading(true);
     setSavedNotice(false);
 
-    // Local catalogue matching for immediate, accurate Bloom Cycle recommendations
-    const matchedDesigns = eventDesigns
-      .filter(
-        (d) =>
-          d.category === eventType &&
-          (d.style === style || d.colorTheme === colorTheme) &&
-          d.priceMinInr <= budgetInr * 1.25
-      )
-      .slice(0, 3);
+    // Smart catalogue matching scored by Event Type, Style, Color Theme, and Budget proximity
+    const colorTokens = colorTheme
+      .toLowerCase()
+      .split(/[\s,&/]+/)
+      .filter((w) => w.length > 2);
 
-    const fallbackDesigns =
-      matchedDesigns.length > 0
-        ? matchedDesigns
-        : eventDesigns.filter((d) => d.category === eventType).slice(0, 3);
+    const categoryPool = eventDesigns.filter((d) => d.category === eventType);
+    const scoredDesigns = categoryPool
+      .map((d) => {
+        let score = 0;
+        if (d.style === style) score += 60;
+        const dColor = d.colorTheme.toLowerCase();
+        if (colorTokens.some((tok) => dColor.includes(tok))) score += 25;
 
-    const matchedProducts = products
-      .filter(
-        (p) =>
-          p.category === 'Gift Hampers' ||
-          p.category === 'Agarbatti' ||
-          p.category === 'Floral Candles' ||
-          p.category === 'Home Decor'
-      )
+        const midPrice = (d.priceMinInr + d.priceMaxInr) / 2;
+        if (budgetInr >= d.priceMinInr && budgetInr <= d.priceMaxInr * 1.15) {
+          score += 45;
+        } else if (d.priceMinInr > budgetInr * 1.35) {
+          score -= 35;
+        }
+        const closeness = Math.max(
+          0,
+          35 - (Math.abs(midPrice - budgetInr) / Math.max(5000, budgetInr)) * 35
+        );
+        score += closeness;
+
+        // Budget-appropriate size boost
+        if (budgetInr <= 35000 && d.eventSize === 'Small') score += 20;
+        else if (budgetInr > 35000 && budgetInr <= 90000 && d.eventSize === 'Medium') score += 20;
+        else if (budgetInr > 90000 && d.eventSize === 'Large') score += 20;
+
+        // Avoid repeating the exact same preview image on consecutive generations
+        if (result?.previewImageUrl && d.imageUrl === result.previewImageUrl) {
+          score -= 15;
+        }
+
+        // Small jitter among close matches so different runs/prompts explore fresh designs
+        return { design: d, score: score + Math.random() * 6 };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const fallbackDesigns: typeof eventDesigns = [];
+    const seenImgs = new Set<string>();
+    for (const entry of scoredDesigns) {
+      if (!seenImgs.has(entry.design.imageUrl)) {
+        fallbackDesigns.push(entry.design);
+        seenImgs.add(entry.design.imageUrl);
+      }
+      if (fallbackDesigns.length >= 3) break;
+    }
+    if (fallbackDesigns.length < 3) {
+      for (const entry of scoredDesigns) {
+        if (!fallbackDesigns.some((x) => x.id === entry.design.id)) {
+          fallbackDesigns.push(entry.design);
+        }
+        if (fallbackDesigns.length >= 3) break;
+      }
+    }
+
+    const productPool = products.filter(
+      (p) =>
+        p.category === 'Gift Hampers' ||
+        p.category === 'Agarbatti' ||
+        p.category === 'Floral Candles' ||
+        p.category === 'Home Decor' ||
+        p.category === 'Floral Photo Frames' ||
+        p.category === 'Recycled Flower Soaps'
+    );
+    const matchedProducts = [...productPool]
+      .sort((a, b) => {
+        const aScore = (budgetInr >= 60000 ? a.priceInr : 1000 - a.priceInr) + Math.random() * 250;
+        const bScore = (budgetInr >= 60000 ? b.priceInr : 1000 - b.priceInr) + Math.random() * 250;
+        return bScore - aScore;
+      })
       .slice(0, 4);
 
     try {
