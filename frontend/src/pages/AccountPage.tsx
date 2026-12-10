@@ -238,7 +238,7 @@ export const AccountPage: React.FC = () => {
       .join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Bloom Cycle Invoice ${order._id}</title></head><body style="font-family:sans-serif;max-width:720px;margin:40px auto;color:#3B1237">
       <h1>Bloom Cycle — Tax Invoice</h1>
-      <p><strong>Order ID:</strong> ${order._id}<br/><strong>Date:</strong> ${new Date(order.createdAt).toLocaleDateString()}<br/><strong>Status:</strong> ${order.status}<br/><strong>Ship To:</strong> ${order.shippingName}, ${order.shippingAddress}</p>
+      <p><strong>Order ID:</strong> ${order._id}<br/><strong>Date:</strong> ${new Date(order.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })} IST<br/><strong>Status:</strong> ${order.status}<br/><strong>Ship To:</strong> ${order.shippingName}, ${order.shippingAddress}</p>
       <table style="width:100%;border-collapse:collapse;margin-top:20px">
         <thead><tr style="background:#FDF2F4;text-align:left"><th style="padding:8px">Item</th><th style="padding:8px">Qty</th><th style="padding:8px">Price</th><th style="padding:8px">Total</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -518,7 +518,16 @@ export const AccountPage: React.FC = () => {
                     <div>
                       <p className="text-xs font-semibold text-plum/60">
                         Order #{order._id.slice(-8).toUpperCase()} ·{' '}
-                        {new Date(order.createdAt).toLocaleDateString()}
+                        {new Date(order.createdAt).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                          timeZone: 'Asia/Kolkata',
+                        })}{' '}
+                        IST
                       </p>
                       <p className="mt-0.5 font-display text-xl font-semibold text-plum">
                         ₹{order.totalInr.toLocaleString('en-IN')} · {order.items.length} item(s)
@@ -696,7 +705,13 @@ export const AccountPage: React.FC = () => {
                       {b.eventCategory} {b.designName ? `— ${b.designName}` : ''}
                     </p>
                     <p className="text-xs text-plum/70">
-                      {new Date(b.eventDate).toLocaleDateString()} · {b.location} · {b.guestCount}{' '}
+                      {new Date(b.eventDate).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        timeZone: 'Asia/Kolkata',
+                      })}{' '}
+                      · {b.location} · {b.guestCount}{' '}
                       guests · Budget ₹{b.budgetInr.toLocaleString('en-IN')}
                     </p>
                   </div>

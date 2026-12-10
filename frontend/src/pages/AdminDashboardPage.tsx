@@ -1114,7 +1114,13 @@ export const AdminDashboardPage: React.FC = () => {
                         {b.customerName} · {b.customerPhone} · {b.customerEmail}
                       </p>
                       <p className="text-[11px] text-forest/75">
-                        {new Date(b.eventDate).toLocaleDateString()} · {b.location} · {b.guestCount}{' '}
+                        {new Date(b.eventDate).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          timeZone: 'Asia/Kolkata',
+                        })}{' '}
+                        · {b.location} · {b.guestCount}{' '}
                         guests · Budget ₹{b.budgetInr.toLocaleString('en-IN')}
                       </p>
                       {b.customizationNotes && (
@@ -1208,7 +1214,16 @@ export const AdminDashboardPage: React.FC = () => {
                         </p>
                       </div>
                       <span className="text-[10px] text-forest/60">
-                        {new Date(log.timestamp).toLocaleString()}
+                        {new Date(log.timestamp).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                          timeZone: 'Asia/Kolkata',
+                        })}{' '}
+                        IST
                       </span>
                     </div>
                   ))
@@ -1248,8 +1263,30 @@ export const AdminDashboardPage: React.FC = () => {
                       </div>
                       <p className="text-[11px] text-forest/70">{c.email}</p>
                       <p className="mt-1 text-[10px] text-forest/60">
-                        Last Sign-In: {c.lastLoginAt ? new Date(c.lastLoginAt).toLocaleString() : '—'} ·
-                        Last Sign-Out: {c.lastLogoutAt ? new Date(c.lastLogoutAt).toLocaleString() : '—'}
+                        Last Sign-In:{' '}
+                        {c.lastLoginAt
+                          ? `${new Date(c.lastLoginAt).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                              timeZone: 'Asia/Kolkata',
+                            })} IST`
+                          : '—'}{' '}
+                        · Last Sign-Out:{' '}
+                        {c.lastLogoutAt
+                          ? `${new Date(c.lastLogoutAt).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                              timeZone: 'Asia/Kolkata',
+                            })} IST`
+                          : '—'}
                       </p>
                     </div>
                   ))
