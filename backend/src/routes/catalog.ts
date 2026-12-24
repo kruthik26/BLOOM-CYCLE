@@ -175,6 +175,7 @@ catalogRouter.get('/recommendations', async (req, res, next) => {
 catalogRouter.get('/products', async (_req, res, next) => {
   try {
     const products = await Product.find().sort({ createdAt: -1, productId: 1 }).lean();
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json(products);
   } catch (err) {
     next(err);
@@ -197,6 +198,7 @@ catalogRouter.get('/products/:productId', async (req, res, next) => {
 catalogRouter.get('/events', async (_req, res, next) => {
   try {
     const designs = await EventDesign.find().sort({ createdAt: -1, designId: 1 }).lean();
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json(designs);
   } catch (err) {
     next(err);

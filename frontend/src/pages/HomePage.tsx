@@ -220,6 +220,8 @@ export const HomePage: React.FC = () => {
             <img
               src="/images/home-hero-bg.jpg"
               alt="Bloom Cycle traditional floral mandap decoration"
+              fetchPriority="high"
+              decoding="async"
               className="h-full w-full object-cover object-center opacity-85 contrast-[1.04] saturate-[1.06]"
             />
           </div>
@@ -252,7 +254,7 @@ export const HomePage: React.FC = () => {
             transition={{ duration: 0.7, ease: 'easeOut' }}
             className="max-w-2xl"
           >
-            <h1 className="font-display text-5xl font-semibold leading-[1.06] tracking-tight text-plum sm:text-6xl lg:text-7xl">
+            <h1 className="font-display text-4xl font-semibold leading-[1.08] tracking-tight text-plum sm:text-6xl lg:text-7xl">
               {tr.hero.headlinePart1}{' '}
               <span className="italic text-magenta">{tr.hero.headlineHighlight}</span>
             </h1>
