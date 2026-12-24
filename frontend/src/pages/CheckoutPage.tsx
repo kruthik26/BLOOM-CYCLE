@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SITE_CONFIG } from '../data/siteConfig';
+import { lookupIndianPincode } from '../utils/pincodeLookup';
 
 function isMobileDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -857,8 +858,23 @@ export const CheckoutPage: React.FC = () => {
               <label className="text-xs font-semibold text-forest">PIN Code *</label>
               <input
                 required
+                maxLength={6}
+                placeholder="6-digit PIN (e.g. 560019)"
                 value={form.pincode}
-                onChange={(e) => setForm({ ...form, pincode: e.target.value })}
+                onChange={(e) => {
+                  const pin = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setForm((prev) => ({ ...prev, pincode: pin }));
+                  if (pin.length === 6) {
+                    void lookupIndianPincode(pin).then((loc) => {
+                      if (!loc) return;
+                      setForm((prev) => ({
+                        ...prev,
+                        city: loc.city || prev.city,
+                        state: loc.state || prev.state,
+                      }));
+                    });
+                  }
+                }}
                 className="input-luxury mt-1"
               />
             </div>

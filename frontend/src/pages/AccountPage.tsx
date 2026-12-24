@@ -21,6 +21,7 @@ import {
   User,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { lookupIndianPincode } from '../utils/pincodeLookup';
 
 interface BackendOrder {
   _id: string;
@@ -886,9 +887,23 @@ export const AccountPage: React.FC = () => {
               />
               <input
                 required
-                placeholder="Pincode"
+                maxLength={6}
+                placeholder="Pincode (auto-fills City & State)"
                 value={newAddr.pincode}
-                onChange={(e) => setNewAddr({ ...newAddr, pincode: e.target.value })}
+                onChange={(e) => {
+                  const pin = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setNewAddr((prev) => ({ ...prev, pincode: pin }));
+                  if (pin.length === 6) {
+                    void lookupIndianPincode(pin).then((loc) => {
+                      if (!loc) return;
+                      setNewAddr((prev) => ({
+                        ...prev,
+                        city: loc.city || prev.city,
+                        state: loc.state || prev.state,
+                      }));
+                    });
+                  }
+                }}
                 className="input-luxury"
               />
             </div>
