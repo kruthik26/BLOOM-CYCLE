@@ -534,8 +534,18 @@ export const AccountPage: React.FC = () => {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-blush px-3 py-1 text-xs font-bold text-magenta">
-                        {order.status}
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${
+                          order.status === 'PENDING_PAYMENT'
+                            ? 'bg-amber-100 text-amber-900'
+                            : order.status === 'CANCELLED' || order.status === 'REFUNDED'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-blush text-magenta'
+                        }`}
+                      >
+                        {order.status === 'PENDING_PAYMENT'
+                          ? 'UNPAID (PENDING_PAYMENT)'
+                          : order.status}
                       </span>
                       <button
                         type="button"

@@ -194,6 +194,9 @@ ordersRouter.post('/verify-payment', optionalAuth, async (req, res, next) => {
       .digest('hex');
 
     if (expectedSig !== razorpay_signature) {
+      await Order.findByIdAndUpdate(orderId, {
+        $set: { 'payment.status': 'FAILED' },
+      }).catch(() => {});
       res.status(400).json({ error: 'Payment signature verification failed.' });
       return;
     }
@@ -319,41 +322,150 @@ ordersRouter.post('/webhook/razorpay', async (req, res, next) => {
 
 ordersRouter.post('/:id/upi-status', optionalAuth, async (req, res, next) => {
   try {
-    const { outcome } = z.object({ outcome: z.enum(['PAID', 'FAILED']) }).parse(req.body);
+    const bodySchema = z.object({
+      action: z.enum(['CHECK', 'ABANDON']).optional(),
+      outcome: z.enum(['PAID', 'FAILED']).optional(),
+    });
+    const parsed = bodySchema.parse(req.body || {});
+    const action =
+      parsed.action || (parsed.outcome === 'FAILED' ? 'ABANDON' : 'CHECK');
+
     const order = await Order.findById(req.params.id);
     if (!order) {
       res.status(404).json({ error: 'Order not found.' });
       return;
     }
 
-    if (outcome === 'PAID') {
-      order.status = 'PAID';
-      order.payment.status = 'VERIFIED';
-      order.payment.verifiedAt = new Date();
-      await order.save();
-
-      await recordOrderReuseImpact({
+    if (action === 'ABANDON') {
+      if (order.status === 'PENDING_PAYMENT') {
+        order.status = 'CANCELLED';
+        order.payment.status = 'FAILED';
+        await order.save();
+      }
+      res.json({
+        verified: false,
         orderId: String(order._id),
-        paymentEventId: `UPI_CONFIRMED:${String(order._id)}`,
-        actorId: req.user?.userId || 'UPI_CHECKOUT',
+        status: order.status,
+        paymentStatus: 'FAILED',
+        message: 'Payment expired or was abandoned. Order remains unpaid.',
       });
-
-      const itemsSummary = (order.items || [])
-        .map((i) => `- ${i.name} x ${i.quantity} (₹${i.unitPriceInr * i.quantity})`)
-        .join('\n');
-
-      void sendBusinessNotificationEmail({
-        subject: `[Bloom Cycle Order Confirmed] #${String(order._id).slice(-6).toUpperCase()} — PAID (₹${order.totalInr})`,
-        replyTo: order.shippingEmail,
-        text: `Payment Confirmed (Status: ORDERED / PAID)\n\nOrder ID: ${String(order._id)}\nCustomer: ${order.shippingName}\nEmail: ${order.shippingEmail}\nPhone: ${order.shippingPhone}\n\nItems:\n${itemsSummary}\n\nTotal Paid: ₹${order.totalInr}`,
-      });
-    } else if (order.status === 'PENDING_PAYMENT') {
-      order.status = 'CANCELLED';
-      order.payment.status = 'FAILED';
-      await order.save();
+      return;
     }
 
-    res.json({ orderId: String(order._id), status: order.status });
+    // Already verified by Razorpay checkout or webhook
+    if (order.status === 'PAID' && order.payment?.status === 'VERIFIED') {
+      res.json({
+        verified: true,
+        orderId: String(order._id),
+        status: order.status,
+        paymentStatus: 'PAID',
+        message: 'Payment confirmed.',
+      });
+      return;
+    }
+
+    // Query Razorpay Payments API if Razorpay order & credentials exist
+    const rzpOrderId = order.payment?.razorpayOrderId;
+    const rzpKeyId = process.env.RAZORPAY_KEY_ID;
+    const rzpKeySecret = process.env.RAZORPAY_KEY_SECRET;
+
+    if (rzpOrderId && rzpKeyId && rzpKeySecret) {
+      const auth = Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString('base64');
+      const rzpRes = await fetch(
+        `https://api.razorpay.com/v1/orders/${encodeURIComponent(rzpOrderId)}/payments`,
+        {
+          headers: { Authorization: `Basic ${auth}` },
+        }
+      );
+
+      if (!rzpRes.ok) {
+        res.json({
+          verified: false,
+          orderId: String(order._id),
+          status: order.status,
+          paymentStatus: 'PENDING',
+          message: 'Unable to confirm payment status with provider yet. Order remains unpaid.',
+        });
+        return;
+      }
+
+      const rzpData = (await rzpRes.json()) as {
+        items?: Array<{ id: string; status: string; error_description?: string }>;
+      };
+      const payments = Array.isArray(rzpData.items) ? rzpData.items : [];
+      const captured = payments.find(
+        (p) => p.status === 'captured' || p.status === 'authorized'
+      );
+
+      if (captured) {
+        order.status = 'PAID';
+        order.payment.status = 'VERIFIED';
+        order.payment.razorpayPaymentId = captured.id;
+        order.payment.verifiedAt = new Date();
+        await order.save();
+
+        await recordOrderReuseImpact({
+          orderId: String(order._id),
+          paymentEventId: captured.id,
+          actorId: req.user?.userId || 'RAZORPAY_STATUS_CHECK',
+        });
+
+        const itemsSummary = (order.items || [])
+          .map((i) => `- ${i.name} x ${i.quantity} (₹${i.unitPriceInr * i.quantity})`)
+          .join('\n');
+
+        void sendBusinessNotificationEmail({
+          subject: `[Bloom Cycle Order Confirmed] #${String(order._id).slice(-6).toUpperCase()} — PAID (₹${order.totalInr})`,
+          replyTo: order.shippingEmail,
+          text: `Payment Verified with Provider (Status: PAID)\n\nOrder ID: ${String(order._id)}\nPayment ID: ${captured.id}\nCustomer: ${order.shippingName}\nEmail: ${order.shippingEmail}\nPhone: ${order.shippingPhone}\n\nItems:\n${itemsSummary}\n\nTotal Paid: ₹${order.totalInr}`,
+        });
+
+        res.json({
+          verified: true,
+          orderId: String(order._id),
+          status: 'PAID',
+          paymentStatus: 'PAID',
+          message: 'Payment confirmed by Razorpay! Your order is now paid.',
+        });
+        return;
+      }
+
+      const failed = payments.find((p) => p.status === 'failed');
+      if (failed) {
+        order.payment.status = 'FAILED';
+        await order.save();
+        res.json({
+          verified: false,
+          orderId: String(order._id),
+          status: order.status,
+          paymentStatus: 'FAILED',
+          message:
+            failed.error_description ||
+            'Payment failed at the payment provider. Order remains unpaid.',
+        });
+        return;
+      }
+
+      res.json({
+        verified: false,
+        orderId: String(order._id),
+        status: order.status,
+        paymentStatus: 'PENDING',
+        message:
+          'Payment is still pending confirmation from the payment provider. Order remains unpaid.',
+      });
+      return;
+    }
+
+    // Without a payment gateway confirmation, never mark an order as PAID or DELIVERED
+    res.json({
+      verified: false,
+      orderId: String(order._id),
+      status: order.status,
+      paymentStatus: 'UNCONFIRMED',
+      message:
+        'Payment is unconfirmed. Your order remains unpaid (PENDING_PAYMENT) until verified by the payment provider.',
+    });
   } catch (err) {
     next(err);
   }

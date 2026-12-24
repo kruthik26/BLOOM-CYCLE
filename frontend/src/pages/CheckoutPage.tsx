@@ -105,7 +105,9 @@ export const CheckoutPage: React.FC = () => {
     message: string;
   } | null>(null);
   const [qrSecondsLeft, setQrSecondsLeft] = useState(59);
-  const [paymentOutcome, setPaymentOutcome] = useState<'PENDING' | 'SUCCESS' | 'FAILED'>('PENDING');
+  const [paymentOutcome, setPaymentOutcome] = useState<
+    'PENDING' | 'SUCCESS' | 'FAILED' | 'UNCONFIRMED' | 'ABANDONED'
+  >('PENDING');
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [error, setError] = useState('');
 
@@ -124,8 +126,8 @@ export const CheckoutPage: React.FC = () => {
             curr
               ? {
                   ...curr,
-                  status: 'FAILED',
-                  message: 'QR code expired after 1 minute. Transaction Failed.',
+                  status: 'CANCELLED',
+                  message: 'QR code expired after 1 minute. Transaction Failed — order remains unpaid.',
                 }
               : curr
           );
@@ -135,7 +137,7 @@ export const CheckoutPage: React.FC = () => {
               'Content-Type': 'application/json',
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
-            body: JSON.stringify({ outcome: 'FAILED' }),
+            body: JSON.stringify({ action: 'ABANDON' }),
           }).catch(() => {});
           return 0;
         }
@@ -147,31 +149,83 @@ export const CheckoutPage: React.FC = () => {
   }, [isUpiPaymentFlow, orderResult?.orderId, paymentOutcome, token]);
 
   const handleConfirmUpiPayment = async () => {
-    if (!orderResult || confirmingPayment || paymentOutcome !== 'PENDING') return;
+    if (
+      !orderResult ||
+      confirmingPayment ||
+      (paymentOutcome !== 'PENDING' && paymentOutcome !== 'UNCONFIRMED')
+    ) {
+      return;
+    }
     setConfirmingPayment(true);
     try {
-      await fetch(`/api/orders/${orderResult.orderId}/upi-status`, {
+      const res = await fetch(`/api/orders/${orderResult.orderId}/upi-status`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ outcome: 'PAID' }),
-      }).catch(() => {});
-      await refreshImpactFromBackend();
-      setPaymentOutcome('SUCCESS');
+        body: JSON.stringify({ action: 'CHECK' }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data.verified === true && data.status === 'PAID') {
+        await refreshImpactFromBackend();
+        setPaymentOutcome('SUCCESS');
+        setOrderResult((curr) =>
+          curr
+            ? {
+                ...curr,
+                status: 'PAID',
+                message: 'Payment confirmed with provider! Redirecting you to My Orders...',
+              }
+            : curr
+        );
+        window.setTimeout(() => {
+          navigate('/account?tab=orders');
+        }, 2000);
+        return;
+      }
+
+      if (data.paymentStatus === 'FAILED') {
+        setPaymentOutcome('FAILED');
+        setOrderResult((curr) =>
+          curr
+            ? {
+                ...curr,
+                status: data.status || 'PENDING_PAYMENT',
+                message:
+                  data.message ||
+                  'Payment failed at the payment provider. Your order remains unpaid.',
+              }
+            : curr
+        );
+        return;
+      }
+
+      setPaymentOutcome('UNCONFIRMED');
       setOrderResult((curr) =>
         curr
           ? {
               ...curr,
-              status: 'PAID',
-              message: 'Transaction Successful! Redirecting you to My Orders...',
+              status: data.status || 'PENDING_PAYMENT',
+              message:
+                data.message ||
+                'Payment is still pending or unconfirmed. Your order remains unpaid (PENDING_PAYMENT).',
             }
           : curr
       );
-      window.setTimeout(() => {
-        navigate('/account?tab=orders');
-      }, 2000);
+    } catch {
+      setPaymentOutcome('UNCONFIRMED');
+      setOrderResult((curr) =>
+        curr
+          ? {
+              ...curr,
+              status: 'PENDING_PAYMENT',
+              message:
+                'Unable to reach backend to confirm payment. Your order remains unpaid until verified.',
+            }
+          : curr
+      );
     } finally {
       setConfirmingPayment(false);
     }
@@ -353,9 +407,8 @@ export const CheckoutPage: React.FC = () => {
                 setError(verifyData.error || 'Razorpay signature verification failed.');
                 return;
               }
-              setQrSecondsLeft(59);
-        setPaymentOutcome('PENDING');
-        clearCart();
+              setPaymentOutcome('SUCCESS');
+              clearCart();
               await refreshImpactFromBackend();
               setOrderResult({
                 orderId: data.orderId,
@@ -370,12 +423,13 @@ export const CheckoutPage: React.FC = () => {
           },
           modal: {
             ondismiss: () => {
+              setPaymentOutcome('ABANDONED');
               setOrderResult({
                 orderId: data.orderId,
                 status: 'PENDING_PAYMENT',
                 razorpayOrderId: data.razorpayOrderId,
                 message:
-                  'Payment modal closed. Order remains in PENDING_PAYMENT until Razorpay verification succeeds.',
+                  'Payment was abandoned before completion. Order remains unpaid in PENDING_PAYMENT.',
               });
             },
           },
@@ -406,7 +460,12 @@ export const CheckoutPage: React.FC = () => {
   };
 
   if (orderResult) {
-    const isFailed = paymentOutcome === 'FAILED' || orderResult.status === 'FAILED';
+    const isFailed =
+      paymentOutcome === 'FAILED' ||
+      orderResult.status === 'FAILED' ||
+      orderResult.status === 'CANCELLED';
+    const isAbandoned = paymentOutcome === 'ABANDONED';
+    const isUnconfirmed = paymentOutcome === 'UNCONFIRMED';
     const isSuccess = paymentOutcome === 'SUCCESS' || orderResult.status === 'PAID';
     const formattedCountdown = `0.${String(qrSecondsLeft).padStart(2, '0')}`;
 
@@ -414,19 +473,23 @@ export const CheckoutPage: React.FC = () => {
       <div className="mx-auto max-w-2xl px-4 py-20">
         <div
           className={`rounded-3xl border bg-white p-8 text-center shadow-soft ${
-            isFailed ? 'border-red-300' : isSuccess ? 'border-leaf/40' : 'border-gold/40'
+            isFailed || isAbandoned
+              ? 'border-red-300'
+              : isSuccess
+              ? 'border-leaf/40'
+              : 'border-gold/40'
           }`}
         >
           <div
             className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
-              isFailed
+              isFailed || isAbandoned
                 ? 'bg-red-100 text-red-700'
                 : isSuccess
                 ? 'bg-leaf/15 text-leaf-dark'
                 : 'bg-gold/20 text-earth-dark'
             }`}
           >
-            {isFailed ? (
+            {isFailed || isAbandoned ? (
               <XCircle className="h-7 w-7" />
             ) : (
               <CheckCircle2 className="h-7 w-7" />
@@ -434,20 +497,33 @@ export const CheckoutPage: React.FC = () => {
           </div>
           <span
             className={`mt-4 inline-block rounded-full px-3 py-1 text-xs font-semibold ${
-              isFailed
+              isFailed || isAbandoned
                 ? 'bg-red-100 text-red-800'
                 : isSuccess
                 ? 'bg-leaf/15 text-leaf-dark'
                 : 'bg-amber-100 text-amber-900'
             }`}
           >
-            Status: {isFailed ? 'TRANSACTION FAILED' : isSuccess ? 'TRANSACTION SUCCESSFUL' : orderResult.status}
+            Status:{' '}
+            {isFailed
+              ? 'TRANSACTION FAILED'
+              : isAbandoned
+              ? 'PAYMENT ABANDONED (UNPAID)'
+              : isUnconfirmed
+              ? 'UNPAID — PENDING VERIFICATION'
+              : isSuccess
+              ? 'PAYMENT SUCCESSFUL'
+              : orderResult.status}
           </span>
           <h1 className="mt-3 font-display text-3xl font-semibold text-forest">
             {isFailed
               ? 'Transaction Failed'
+              : isAbandoned
+              ? 'Payment Abandoned'
+              : isUnconfirmed
+              ? 'Payment Pending / Unconfirmed'
               : isSuccess
-              ? 'Transaction Successful'
+              ? 'Payment Successful'
               : 'Order Created — Awaiting Payment Verification'}
           </h1>
           <p className="mt-2 text-sm text-forest/75">{orderResult.message}</p>
@@ -465,7 +541,7 @@ export const CheckoutPage: React.FC = () => {
             </p>
           </div>
 
-          {!isFailed && !isSuccess && orderResult.qrDataUrl && !orderResult.isMobile && (
+          {!isFailed && !isAbandoned && !isSuccess && orderResult.qrDataUrl && !orderResult.isMobile && (
             <div className="mt-6 rounded-2xl border border-plum/15 bg-cream p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-magenta">
@@ -500,7 +576,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
           )}
 
-          {!isFailed && !isSuccess && orderResult.isMobile && orderResult.upiDeepLink && (
+          {!isFailed && !isAbandoned && !isSuccess && orderResult.isMobile && orderResult.upiDeepLink && (
             <div className="mt-5 space-y-3">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700">
                 <Clock className="h-3.5 w-3.5" />
@@ -537,9 +613,17 @@ export const CheckoutPage: React.FC = () => {
             </div>
           )}
 
-          {isFailed && (
+          {(isFailed || isAbandoned) && (
             <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-800">
-              The 1-minute UPI QR code timer expired (`0.00`). No payment was recorded — please try your order again.
+              {isAbandoned
+                ? 'Checkout was closed before payment completed. Your order remains unpaid.'
+                : 'Payment failed or the 1-minute QR timer expired (0.00). No payment was recorded — please try again.'}
+            </div>
+          )}
+
+          {isUnconfirmed && (
+            <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-medium text-amber-900">
+              Your order is saved as <strong>PENDING_PAYMENT (Unpaid)</strong> until payment is confirmed by the payment provider.
             </div>
           )}
 
