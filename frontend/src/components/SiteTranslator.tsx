@@ -248,23 +248,86 @@ export const SiteTranslator: React.FC = () => {
     let observer: MutationObserver | null = null;
     let timerId: number | null = null;
 
-    const translateViaBrowser = async (text: string): Promise<string | null> => {
+    const translateBatchViaBrowser = async (texts: string[]): Promise<Record<string, string>> => {
+      const out: Record<string, string> = {};
+      if (texts.length === 0) return out;
+
+      // Batch up to 15 phrases per request using newline separator to avoid rate-limiting
+      const joined = texts.map((t) => t.replace(/\r?\n/g, ' ')).join('\n');
       try {
         const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(
           language
-        )}&dt=t&q=${encodeURIComponent(text)}`;
+        )}&dt=t&q=${encodeURIComponent(joined)}`;
         const res = await fetch(url);
-        if (!res.ok) return null;
-        const data = (await res.json()) as unknown[];
-        const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
-        const joined = segments
-          .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
-          .join('')
-          .trim();
-        return joined && joined !== text ? joined : null;
+        if (res.ok) {
+          const data = (await res.json()) as unknown[];
+          const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
+          const fullTranslated = segments
+            .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+            .join('');
+          const lines = fullTranslated.split('\n');
+          if (lines.length === texts.length) {
+            for (let i = 0; i < texts.length; i++) {
+              const tr = lines[i].trim();
+              if (tr && tr !== texts[i]) out[texts[i]] = tr;
+            }
+            return out;
+          }
+        }
       } catch {
-        return null;
+        // Fall through to individual fallback
       }
+
+      // Fallback: single-phrase Google or MyMemory for any remaining items
+      for (const text of texts) {
+        if (!active) break;
+        try {
+          const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(
+            language
+          )}&dt=t&q=${encodeURIComponent(text)}`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const data = (await res.json()) as unknown[];
+            const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
+            const tr = segments
+              .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+              .join('')
+              .trim();
+            if (tr && tr !== text) {
+              out[text] = tr;
+              continue;
+            }
+          }
+        } catch {
+          // Try MyMemory below
+        }
+
+        try {
+          const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+            text.slice(0, 480)
+          )}&langpair=en|${encodeURIComponent(language)}`;
+          const mmRes = await fetch(mmUrl);
+          if (mmRes.ok) {
+            const mmData = (await mmRes.json()) as {
+              responseStatus?: number;
+              responseData?: { translatedText?: string };
+            };
+            const tr = (mmData?.responseData?.translatedText || '').trim();
+            if (
+              mmData?.responseStatus === 200 &&
+              tr &&
+              tr !== text &&
+              !tr.toUpperCase().includes('MYMEMORY WARNING')
+            ) {
+              out[text] = tr;
+            }
+          }
+        } catch {
+          // Ignore network error
+        }
+      }
+
+      return out;
     };
 
     const fetchMissingTranslations = async (missingKeys: string[]) => {
@@ -278,51 +341,48 @@ export const SiteTranslator: React.FC = () => {
       });
       if (toFetch.length === 0) return;
 
-      for (let i = 0; i < toFetch.length; i += 35) {
+      for (let i = 0; i < toFetch.length; i += 15) {
         if (!active) return;
-        const batch = toFetch.slice(i, i + 35);
+        const batch = toFetch.slice(i, i + 15);
         try {
-          // 1. Try backend batch translator first
-          const res = await fetch('/api/ai/translate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ targetLang: language, texts: batch }),
-          });
+          // 1. Fast batched browser translation (15 phrases per request)
+          const browserMap = await translateBatchViaBrowser(batch);
+          let translatedCount = 0;
           const unresolved: string[] = [];
-          if (res.ok) {
-            const data = (await res.json()) as { translations?: Record<string, string> };
-            if (data.translations) {
-              for (const k of batch) {
-                const tr = data.translations[k];
-                if (tr && tr !== k) {
-                  cache[k] = tr;
-                } else {
-                  unresolved.push(k);
-                }
-              }
+          for (const k of batch) {
+            if (browserMap[k] && browserMap[k] !== k) {
+              cache[k] = browserMap[k];
+              translatedCount++;
+            } else {
+              unresolved.push(k);
             }
-          } else {
-            unresolved.push(...batch);
           }
 
-          // 2. For any string not translated by server, translate directly in browser
+          // 2. Backend fallback for any unresolved items
           if (unresolved.length > 0 && active) {
-            const CONCURRENCY = 6;
-            for (let j = 0; j < unresolved.length; j += CONCURRENCY) {
-              const slice = unresolved.slice(j, j + CONCURRENCY);
-              const browserResults = await Promise.all(
-                slice.map(async (k) => [k, await translateViaBrowser(k)] as const)
-              );
-              for (const [k, tr] of browserResults) {
-                if (tr && tr !== k) {
-                  cache[k] = tr;
+            const res = await fetch('/api/ai/translate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ targetLang: language, texts: unresolved }),
+            });
+            if (res.ok) {
+              const data = (await res.json()) as { translations?: Record<string, string> };
+              if (data.translations) {
+                for (const k of unresolved) {
+                  const tr = data.translations[k];
+                  if (tr && tr !== k) {
+                    cache[k] = tr;
+                    translatedCount++;
+                  }
                 }
               }
             }
           }
 
-          writeLangCache(language, cache);
-          if (active) applyTranslations();
+          if (translatedCount > 0) {
+            writeLangCache(language, cache);
+            if (active) applyTranslations();
+          }
         } catch {
           // Non-fatal if offline
         } finally {
@@ -348,7 +408,10 @@ export const SiteTranslator: React.FC = () => {
           const val = textNode.nodeValue ?? '';
           const prevOut = lastTranslatedMap.current.get(textNode);
 
-          if (!originalTextMap.current.has(textNode) || (prevOut !== undefined && val !== prevOut)) {
+          if (
+            !originalTextMap.current.has(textNode) ||
+            (prevOut !== undefined && val !== prevOut && /[A-Za-z]{2,}/.test(val))
+          ) {
             if (val.trim()) {
               originalTextMap.current.set(textNode, val);
             }
@@ -445,6 +508,7 @@ export const SiteTranslator: React.FC = () => {
 
     return () => {
       active = false;
+      inFlightKeys.current.clear();
       observer?.disconnect();
       if (timerId !== null) window.clearTimeout(timerId);
     };
