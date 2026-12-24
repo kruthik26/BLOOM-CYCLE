@@ -223,7 +223,7 @@ export const SiteTranslator: React.FC = () => {
       }
 
       const cached = cache[normalized];
-      if (cached) {
+      if (cached && cached !== normalized) {
         return { text: `${lead}${cached}${trail}`, needsRemote: false };
       }
 
@@ -248,33 +248,81 @@ export const SiteTranslator: React.FC = () => {
     let observer: MutationObserver | null = null;
     let timerId: number | null = null;
 
+    const translateViaBrowser = async (text: string): Promise<string | null> => {
+      try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(
+          language
+        )}&dt=t&q=${encodeURIComponent(text)}`;
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const data = (await res.json()) as unknown[];
+        const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
+        const joined = segments
+          .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+          .join('')
+          .trim();
+        return joined && joined !== text ? joined : null;
+      } catch {
+        return null;
+      }
+    };
+
     const fetchMissingTranslations = async (missingKeys: string[]) => {
       if (language === 'en' || missingKeys.length === 0) return;
       const toFetch = missingKeys.filter((k) => {
         const fullKey = `${language}::${k}`;
-        if (inFlightKeys.current.has(fullKey) || cache[k]) return false;
+        const cachedVal = cache[k];
+        if (inFlightKeys.current.has(fullKey) || (cachedVal && cachedVal !== k)) return false;
         inFlightKeys.current.add(fullKey);
         return true;
       });
       if (toFetch.length === 0) return;
 
-      for (let i = 0; i < toFetch.length; i += 45) {
+      for (let i = 0; i < toFetch.length; i += 35) {
         if (!active) return;
-        const batch = toFetch.slice(i, i + 45);
+        const batch = toFetch.slice(i, i + 35);
         try {
+          // 1. Try backend batch translator first
           const res = await fetch('/api/ai/translate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ targetLang: language, texts: batch }),
           });
+          const unresolved: string[] = [];
           if (res.ok) {
             const data = (await res.json()) as { translations?: Record<string, string> };
             if (data.translations) {
-              Object.assign(cache, data.translations);
-              writeLangCache(language, cache);
-              if (active) applyTranslations();
+              for (const k of batch) {
+                const tr = data.translations[k];
+                if (tr && tr !== k) {
+                  cache[k] = tr;
+                } else {
+                  unresolved.push(k);
+                }
+              }
+            }
+          } else {
+            unresolved.push(...batch);
+          }
+
+          // 2. For any string not translated by server, translate directly in browser
+          if (unresolved.length > 0 && active) {
+            const CONCURRENCY = 6;
+            for (let j = 0; j < unresolved.length; j += CONCURRENCY) {
+              const slice = unresolved.slice(j, j + CONCURRENCY);
+              const browserResults = await Promise.all(
+                slice.map(async (k) => [k, await translateViaBrowser(k)] as const)
+              );
+              for (const [k, tr] of browserResults) {
+                if (tr && tr !== k) {
+                  cache[k] = tr;
+                }
+              }
             }
           }
+
+          writeLangCache(language, cache);
+          if (active) applyTranslations();
         } catch {
           // Non-fatal if offline
         } finally {

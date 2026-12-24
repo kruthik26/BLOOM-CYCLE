@@ -259,11 +259,18 @@ async function translateSinglePhrase(text: string, targetLang: string): Promise<
   if (cached) return cached;
 
   const protectedText = protectBrands(text);
+
+  // 1. Try Google Translate public endpoint
   try {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(
       targetLang
     )}&dt=t&q=${encodeURIComponent(protectedText)}`;
-    const res = await fetch(url);
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      },
+    });
     if (res.ok) {
       const data = (await res.json()) as unknown[];
       const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
@@ -271,15 +278,44 @@ async function translateSinglePhrase(text: string, targetLang: string): Promise<
         .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
         .join('');
       const restored = restoreBrands(joined).trim();
-      if (restored) {
+      if (restored && restored !== text) {
         if (serverTranslationCache.size > 10000) serverTranslationCache.clear();
         serverTranslationCache.set(cacheKey, restored);
         return restored;
       }
     }
   } catch {
-    // Return original text on external network timeout
+    // Try secondary provider below
   }
+
+  // 2. Fallback to MyMemory free translation API (works reliably from cloud IPs)
+  try {
+    const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+      protectedText.slice(0, 480)
+    )}&langpair=en|${encodeURIComponent(targetLang)}`;
+    const mmRes = await fetch(mmUrl);
+    if (mmRes.ok) {
+      const mmData = (await mmRes.json()) as {
+        responseStatus?: number;
+        responseData?: { translatedText?: string };
+      };
+      const rawTranslated = mmData?.responseData?.translatedText || '';
+      const restored = restoreBrands(rawTranslated).trim();
+      if (
+        mmData?.responseStatus === 200 &&
+        restored &&
+        restored !== text &&
+        !restored.toUpperCase().includes('MYMEMORY WARNING')
+      ) {
+        if (serverTranslationCache.size > 10000) serverTranslationCache.clear();
+        serverTranslationCache.set(cacheKey, restored);
+        return restored;
+      }
+    }
+  } catch {
+    // Return original text if all providers fail
+  }
+
   return text;
 }
 
