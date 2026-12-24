@@ -76,11 +76,23 @@ export async function lookupIndianPincode(
     if (res.ok) {
       const data = (await res.json()) as Array<{
         Status?: string;
-        PostOffice?: Array<{ District?: string; Block?: string; State?: string }>;
+        PostOffice?: Array<{
+          Name?: string;
+          Block?: string;
+          Taluk?: string;
+          District?: string;
+          State?: string;
+        }>;
       }>;
       const po = data?.[0]?.Status === 'Success' ? data[0].PostOffice?.[0] : undefined;
       if (po?.District && po?.State) {
-        return { city: po.District, state: po.State };
+        const rawSub = (po.Block && po.Block !== 'NA' ? po.Block : po.Taluk && po.Taluk !== 'NA' ? po.Taluk : po.Name) || '';
+        const sub = rawSub.trim();
+        const cityDisplay =
+          sub && sub.toLowerCase() !== po.District.trim().toLowerCase()
+            ? `${sub}, ${po.District}`
+            : po.District;
+        return { city: cityDisplay, state: po.State };
       }
     }
   } catch {
