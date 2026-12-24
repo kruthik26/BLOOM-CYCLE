@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
+  Award,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -69,13 +70,41 @@ export const CheckoutPage: React.FC = () => {
   const state = (location.state as {
     appliedCode?: string | null;
     discountAmount?: number;
+    pointsToRedeem?: number;
+    pointsDiscount?: number;
     deliveryCharge?: number;
     finalTotal?: number;
   }) || {};
 
+  const [availablePoints, setAvailablePoints] = useState(0);
+  const [useBloomPoints, setUseBloomPoints] = useState(Boolean(state.pointsToRedeem && state.pointsToRedeem > 0));
+
+  useEffect(() => {
+    if (!token) {
+      setAvailablePoints(0);
+      return;
+    }
+    fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.sustainability?.rewardPoints !== undefined) {
+          setAvailablePoints(Number(d.sustainability.rewardPoints) || 0);
+        }
+      })
+      .catch(() => {});
+  }, [token]);
+
   const discountAmount = state.discountAmount || 0;
+  const maxRedeemablePoints = Math.min(availablePoints, Math.floor(cartSubtotal * 0.25));
+  const pointsToRedeem = useBloomPoints ? maxRedeemablePoints : 0;
+  const pointsDiscount = pointsToRedeem;
   const deliveryCharge = state.deliveryCharge ?? (cartSubtotal >= 999 ? 0 : 79);
-  const finalTotal = state.finalTotal ?? Math.max(0, cartSubtotal - discountAmount + deliveryCharge);
+  const finalTotal = Math.max(
+    1,
+    cartSubtotal - discountAmount - pointsDiscount + deliveryCharge
+  );
 
   const [form, setForm] = useState({
     fullName: '',
@@ -268,6 +297,7 @@ export const CheckoutPage: React.FC = () => {
           })),
           shippingAddress: form,
           discountCode: state.appliedCode || null,
+          pointsToRedeem,
           subtotalInr: cartSubtotal,
           deliveryInr: deliveryCharge,
           totalInr: finalTotal,
@@ -836,6 +866,33 @@ export const CheckoutPage: React.FC = () => {
                 <span>-₹{discountAmount.toLocaleString('en-IN')}</span>
               </div>
             )}
+            {availablePoints > 0 && (
+              <div className="rounded-xl border border-amber-300/60 bg-amber-50/70 p-2.5 text-xs">
+                <label className="flex cursor-pointer items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 font-semibold text-forest">
+                    <Award className="h-3.5 w-3.5 text-amber-600" />
+                    Use Bloom Points ({availablePoints} avail.)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={useBloomPoints}
+                    onChange={(e) => setUseBloomPoints(e.target.checked)}
+                    className="h-4 w-4 accent-magenta"
+                  />
+                </label>
+                {pointsDiscount > 0 && (
+                  <p className="mt-1 text-[11px] font-medium text-amber-800">
+                    Saving ₹{pointsDiscount.toLocaleString('en-IN')} using {pointsToRedeem} Bloom Points
+                  </p>
+                )}
+              </div>
+            )}
+            {pointsDiscount > 0 && (
+              <div className="flex justify-between text-amber-700 font-medium">
+                <span>Bloom Points ({pointsToRedeem} pts)</span>
+                <span>-₹{pointsDiscount.toLocaleString('en-IN')}</span>
+              </div>
+            )}
             <div className="flex justify-between text-forest/75">
               <span>Delivery</span>
               <span>{deliveryCharge === 0 ? 'Free' : `₹${deliveryCharge}`}</span>
@@ -848,7 +905,7 @@ export const CheckoutPage: React.FC = () => {
 
           <button type="submit" disabled={submitting} className="btn-primary mt-6 w-full">
             <Lock className="h-4 w-4" />
-            {submitting ? 'Creating Order...' : 'Initiate Razorpay Checkout'}
+            {submitting ? 'Creating Order...' : 'Make Payment'}
           </button>
 
           <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-forest/60">

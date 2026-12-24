@@ -217,6 +217,7 @@ export interface IOrder extends Document {
   deliveryInr: number;
   totalInr: number;
   discountCode?: string;
+  pointsRedeemed?: number;
   shippingName: string;
   shippingEmail: string;
   shippingPhone: string;
@@ -276,6 +277,7 @@ const OrderSchema = new Schema<IOrder>(
     deliveryInr: { type: Number, default: 0, min: 0 },
     totalInr: { type: Number, required: true, min: 0 },
     discountCode: { type: String },
+    pointsRedeemed: { type: Number, default: 0, min: 0 },
     shippingName: { type: String, required: true },
     shippingEmail: { type: String, required: true },
     shippingPhone: { type: String, required: true },

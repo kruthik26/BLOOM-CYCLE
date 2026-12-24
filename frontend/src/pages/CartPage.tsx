@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2 } from 'lucide-react';
+import { ArrowRight, Award, Minus, Plus, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 const DISCOUNT_CODES: Record<string, number> = {
@@ -9,16 +9,42 @@ const DISCOUNT_CODES: Record<string, number> = {
 };
 
 export const CartPage: React.FC = () => {
-  const { cart, cartSubtotal, updateCartQty, removeFromCart } = useApp();
+  const { cart, cartSubtotal, updateCartQty, removeFromCart, token, user } = useApp();
   const navigate = useNavigate();
   const [promo, setPromo] = useState('');
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [promoMsg, setPromoMsg] = useState('');
+  const [availablePoints, setAvailablePoints] = useState(0);
+  const [useBloomPoints, setUseBloomPoints] = useState(false);
+
+  useEffect(() => {
+    if (!token || !user) {
+      setAvailablePoints(0);
+      setUseBloomPoints(false);
+      return;
+    }
+    fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.sustainability?.rewardPoints !== undefined) {
+          setAvailablePoints(Number(d.sustainability.rewardPoints) || 0);
+        }
+      })
+      .catch(() => {});
+  }, [token, user?.id]);
 
   const discountRate = appliedCode ? DISCOUNT_CODES[appliedCode] || 0 : 0;
   const discountAmount = Math.round(cartSubtotal * discountRate);
+  const maxRedeemablePoints = Math.min(availablePoints, Math.floor(cartSubtotal * 0.25));
+  const pointsToRedeem = useBloomPoints ? maxRedeemablePoints : 0;
+  const pointsDiscount = pointsToRedeem; // 1 Bloom Point = ₹1
   const deliveryCharge = cartSubtotal === 0 ? 0 : cartSubtotal >= 999 ? 0 : 79;
-  const finalTotal = Math.max(0, cartSubtotal - discountAmount + deliveryCharge);
+  const finalTotal = Math.max(
+    1,
+    cartSubtotal - discountAmount - pointsDiscount + deliveryCharge
+  );
 
   const handleApplyPromo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,6 +174,34 @@ export const CartPage: React.FC = () => {
           </form>
           {promoMsg && <p className="mt-2 text-xs text-earth-dark">{promoMsg}</p>}
 
+          {/* SuperCoins-style Bloom Reward Points Redemption */}
+          <div className="mt-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Award className="h-4 w-4 text-amber-600 shrink-0" />
+                <div>
+                  <p className="text-xs font-bold text-forest">Pay using Bloom Points</p>
+                  <p className="text-[11px] text-forest/70">
+                    {user
+                      ? `Available: ${availablePoints.toLocaleString('en-IN')} pts (1 pt = ₹1, up to 25% off)`
+                      : 'Sign in to redeem your Bloom Reward Points'}
+                  </p>
+                </div>
+              </div>
+              {user && availablePoints > 0 && (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-forest">
+                  <input
+                    type="checkbox"
+                    checked={useBloomPoints}
+                    onChange={(e) => setUseBloomPoints(e.target.checked)}
+                    className="h-4 w-4 accent-magenta"
+                  />
+                  Use {maxRedeemablePoints}
+                </label>
+              )}
+            </div>
+          </div>
+
           <div className="mt-6 space-y-3 border-t border-forest/10 pt-5 text-sm">
             <div className="flex justify-between text-forest/75">
               <span>Subtotal</span>
@@ -157,6 +211,12 @@ export const CartPage: React.FC = () => {
               <div className="flex justify-between text-emerald-700">
                 <span>Discount ({appliedCode})</span>
                 <span>-₹{discountAmount.toLocaleString('en-IN')}</span>
+              </div>
+            )}
+            {pointsDiscount > 0 && (
+              <div className="flex justify-between text-amber-700 font-medium">
+                <span>Bloom Points ({pointsToRedeem} pts)</span>
+                <span>-₹{pointsDiscount.toLocaleString('en-IN')}</span>
               </div>
             )}
             <div className="flex justify-between text-forest/75">
@@ -173,7 +233,14 @@ export const CartPage: React.FC = () => {
             type="button"
             onClick={() =>
               navigate('/checkout', {
-                state: { appliedCode, discountAmount, deliveryCharge, finalTotal },
+                state: {
+                  appliedCode,
+                  discountAmount,
+                  pointsToRedeem,
+                  pointsDiscount,
+                  deliveryCharge,
+                  finalTotal,
+                },
               })
             }
             className="btn-primary mt-6 w-full"

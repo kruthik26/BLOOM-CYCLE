@@ -258,12 +258,19 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
       (bookingCollectedKg + personalReusedKg * 1.4).toFixed(2)
     );
 
-    const rewardPoints =
+    const earnedPoints =
       activeOrders.reduce(
         (sum, o) => sum + Math.max(10, Math.floor((Number(o.totalInr) || 0) / 10)),
         0
       ) +
       bookings.filter((b) => b.status !== 'REJECTED').length * 100;
+
+    const totalRedeemedPoints = activeOrders.reduce(
+      (sum, o) => sum + (Number(o.pointsRedeemed) || 0),
+      0
+    );
+
+    const rewardPoints = Math.max(0, earnedPoints - totalRedeemedPoints);
 
     res.json({
       user: {

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
-import { Order, PaymentWebhookEvent, Product } from '../models/index.js';
+import { EventBooking, Order, PaymentWebhookEvent, Product, User } from '../models/index.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { recordOrderReuseImpact } from '../services/impactService.js';
 import { sendBusinessNotificationEmail } from '../services/emailService.js';
@@ -33,6 +33,7 @@ const checkoutSchema = z.object({
     billingAddress: z.string().optional(),
   }),
   discountCode: z.string().nullable().optional(),
+  pointsToRedeem: z.number().int().nonnegative().optional(),
   subtotalInr: z.number().int().nonnegative(),
   deliveryInr: z.number().int().nonnegative(),
   totalInr: z.number().int().positive(),
@@ -51,8 +52,50 @@ ordersRouter.post('/checkout', optionalAuth, async (req, res, next) => {
       return;
     }
 
-    const { items, shippingAddress, discountCode, subtotalInr, deliveryInr, totalInr, paymentMethod } = parsed.data;
+    const {
+      items,
+      shippingAddress,
+      discountCode,
+      pointsToRedeem = 0,
+      subtotalInr,
+      deliveryInr,
+      totalInr,
+      paymentMethod,
+    } = parsed.data;
     const discountInr = Math.max(0, subtotalInr + deliveryInr - totalInr);
+
+    let verifiedPointsRedeemed = 0;
+    if (pointsToRedeem > 0 && req.user?.userId) {
+      const userDoc = await User.findById(req.user.userId).select('email').lean();
+      if (userDoc) {
+        const escapedEmail = userDoc.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const emailRegex = new RegExp(`^${escapedEmail}$`, 'i');
+        const [userOrders, userBookings] = await Promise.all([
+          Order.find({
+            $or: [{ userId: req.user.userId }, { shippingEmail: emailRegex }],
+          }).lean(),
+          EventBooking.find({
+            $or: [{ userId: req.user.userId }, { customerEmail: emailRegex }],
+          }).lean(),
+        ]);
+        const activeOrders = userOrders.filter(
+          (o) => o.status !== 'CANCELLED' && o.status !== 'REFUNDED'
+        );
+        const earned =
+          activeOrders.reduce(
+            (sum, o) => sum + Math.max(10, Math.floor((Number(o.totalInr) || 0) / 10)),
+            0
+          ) +
+          userBookings.filter((b) => b.status !== 'REJECTED').length * 100;
+        const alreadyRedeemed = activeOrders.reduce(
+          (sum, o) => sum + (Number(o.pointsRedeemed) || 0),
+          0
+        );
+        const availablePoints = Math.max(0, earned - alreadyRedeemed);
+        const maxAllowedByOrder = Math.floor(subtotalInr * 0.25);
+        verifiedPointsRedeemed = Math.min(pointsToRedeem, availablePoints, maxAllowedByOrder);
+      }
+    }
 
     // Enrich items with configured reuseWeightKg from Product collection where available
     const enrichedItems = await Promise.all(
@@ -110,6 +153,7 @@ ordersRouter.post('/checkout', optionalAuth, async (req, res, next) => {
       deliveryInr,
       totalInr,
       discountCode: discountCode || undefined,
+      pointsRedeemed: verifiedPointsRedeemed,
       shippingName: shippingAddress.fullName,
       shippingEmail: shippingAddress.email.trim().toLowerCase(),
       shippingPhone: shippingAddress.phone,
