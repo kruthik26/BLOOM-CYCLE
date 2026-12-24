@@ -981,9 +981,9 @@ export const HomePage: React.FC = () => {
                 Contact &amp; Directions
               </Link>
             </div>
-            <iframe
-              title="Bloom Cycle Store Location Map"
-              src={SITE_CONFIG.googleMapsUrl}
+              <iframe
+                title="Bloom Cycle Store Location Map"
+                src={`${SITE_CONFIG.googleMapsUrl}${SITE_CONFIG.googleMapsUrl.includes('?') ? '&' : '?'}hl=${language}`}
               className="h-72 w-full border-0"
               loading="lazy"
             />

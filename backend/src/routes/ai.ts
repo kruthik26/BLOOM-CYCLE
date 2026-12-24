@@ -226,3 +226,88 @@ Focus strictly on zero-waste, foam-free, recycled-flower decorations. Clearly tr
     next(err);
   }
 });
+
+const serverTranslationCache = new Map<string, string>();
+
+const BRAND_TOKENS: Array<[RegExp, string, string]> = [
+  [/\bBloom Cycle\b/g, '[[BC_BRAND]]', 'Bloom Cycle'],
+  [/\bPetalCraft\b/g, '[[PC_BRAND]]', 'PetalCraft'],
+  [/\bBLOOMDONOR10\b/g, '[[COUPON_DONOR]]', 'BLOOMDONOR10'],
+  [/\bBLOOM10\b/g, '[[COUPON_10]]', 'BLOOM10'],
+  [/\bGREEN15\b/g, '[[COUPON_15]]', 'GREEN15'],
+];
+
+function protectBrands(text: string): string {
+  let out = text;
+  for (const [re, token] of BRAND_TOKENS) {
+    out = out.replace(re, token);
+  }
+  return out;
+}
+
+function restoreBrands(text: string): string {
+  let out = text;
+  for (const [, token, brand] of BRAND_TOKENS) {
+    out = out.split(token).join(brand);
+  }
+  return out;
+}
+
+async function translateSinglePhrase(text: string, targetLang: string): Promise<string> {
+  const cacheKey = `${targetLang}::${text}`;
+  const cached = serverTranslationCache.get(cacheKey);
+  if (cached) return cached;
+
+  const protectedText = protectBrands(text);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(
+      targetLang
+    )}&dt=t&q=${encodeURIComponent(protectedText)}`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = (await res.json()) as unknown[];
+      const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
+      const joined = segments
+        .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+        .join('');
+      const restored = restoreBrands(joined).trim();
+      if (restored) {
+        if (serverTranslationCache.size > 10000) serverTranslationCache.clear();
+        serverTranslationCache.set(cacheKey, restored);
+        return restored;
+      }
+    }
+  } catch {
+    // Return original text on external network timeout
+  }
+  return text;
+}
+
+aiRouter.post('/translate', async (req, res) => {
+  const schema = z.object({
+    targetLang: z.enum(['kn', 'hi', 'te', 'ta']),
+    texts: z.array(z.string().min(1).max(1500)).min(1).max(60),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid translation request.' });
+    return;
+  }
+
+  const { targetLang, texts } = parsed.data;
+  const uniqueTexts = Array.from(new Set(texts.map((t) => t.trim()).filter(Boolean)));
+  const translations: Record<string, string> = {};
+
+  const CONCURRENCY = 10;
+  for (let i = 0; i < uniqueTexts.length; i += CONCURRENCY) {
+    const chunk = uniqueTexts.slice(i, i + CONCURRENCY);
+    const results = await Promise.all(
+      chunk.map(async (src) => [src, await translateSinglePhrase(src, targetLang)] as const)
+    );
+    for (const [src, translated] of results) {
+      translations[src] = translated;
+    }
+  }
+
+  res.json({ targetLang, translations });
+});

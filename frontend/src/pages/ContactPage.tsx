@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Mail, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import { SITE_CONFIG, getMailtoUrl, getWhatsAppUrl } from '../data/siteConfig';
+import { useApp } from '../context/AppContext';
 
 export const ContactPage: React.FC = () => {
+  const { language } = useApp();
   const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
@@ -99,7 +101,7 @@ export const ContactPage: React.FC = () => {
             <div className="overflow-hidden rounded-2xl border border-forest/10 bg-white shadow-soft">
               <iframe
                 title="Bloom Cycle Location"
-                src={SITE_CONFIG.googleMapsUrl}
+                src={`${SITE_CONFIG.googleMapsUrl}${SITE_CONFIG.googleMapsUrl.includes('?') ? '&' : '?'}hl=${language}`}
                 className="h-56 w-full border-0"
                 loading="lazy"
               />

@@ -7,6 +7,20 @@ import { SupportedLanguage } from '../data/translations';
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'SVG', 'PATH']);
 const RTL_LANGUAGES = new Set<string>(['ar', 'ur', 'he', 'fa']);
 
+const PRESERVED_EXACT = new Set([
+  'Bloom Cycle',
+  'PetalCraft',
+  'BLOOM10',
+  'GREEN15',
+  'BLOOMDONOR10',
+  'UPI',
+  'Razorpay',
+  'WhatsApp',
+  'Google Pay (GPay)',
+  'PhonePe',
+  'Paytm',
+]);
+
 const DYNAMIC_PREFIX_MAP: Array<{
   regex: RegExp;
   render: (m: RegExpMatchArray, lang: SupportedLanguage) => string;
@@ -15,8 +29,7 @@ const DYNAMIC_PREFIX_MAP: Array<{
     regex: /^My Orders \((\d+)\)$/,
     render: (m, lang) => {
       const label =
-        PHRASE_TRANSLATIONS['My Orders']?.[lang as keyof (typeof PHRASE_TRANSLATIONS)['My Orders']] ||
-        'My Orders';
+        PHRASE_TRANSLATIONS['My Orders']?.[lang as 'kn' | 'hi' | 'te' | 'ta'] || 'My Orders';
       return `${label} (${m[1]})`;
     },
   },
@@ -121,7 +134,8 @@ const DYNAMIC_PREFIX_MAP: Array<{
   {
     regex: /^Status:\s*(.+)$/,
     render: (m, lang) => {
-      const statusText = PHRASE_TRANSLATIONS[m[1].trim()]?.[lang as 'kn' | 'hi' | 'te' | 'ta'] || m[1];
+      const statusText =
+        PHRASE_TRANSLATIONS[m[1].trim()]?.[lang as 'kn' | 'hi' | 'te' | 'ta'] || m[1];
       const prefix: Record<string, string> = {
         kn: 'ಸ್ಥಿತಿ',
         hi: 'स्थिति',
@@ -133,22 +147,64 @@ const DYNAMIC_PREFIX_MAP: Array<{
   },
 ];
 
+function shouldAutoTranslateString(trimmed: string): boolean {
+  if (!trimmed || trimmed.length < 2) return false;
+  if (PRESERVED_EXACT.has(trimmed)) return false;
+  if (!/[A-Za-z]{2,}/.test(trimmed)) return false;
+  if (/^(https?:\/\/|mailto:|tel:|\/images\/)/i.test(trimmed)) return false;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return false;
+  if (/^(BC|EVT|PRJ|ORD|PKP|AI)-[A-Z0-9-]+$/i.test(trimmed)) return false;
+  if (/^[₹+\d\s.,:/()-]+$/.test(trimmed)) return false;
+  return true;
+}
+
+function readLangCache(lang: SupportedLanguage): Record<string, string> {
+  if (lang === 'en') return {};
+  try {
+    const raw = localStorage.getItem(`bc_tr_cache_${lang}`);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLangCache(lang: SupportedLanguage, cache: Record<string, string>): void {
+  if (lang === 'en') return;
+  try {
+    const keys = Object.keys(cache);
+    if (keys.length > 2500) {
+      const trimmed: Record<string, string> = {};
+      for (const k of keys.slice(-2000)) trimmed[k] = cache[k];
+      localStorage.setItem(`bc_tr_cache_${lang}`, JSON.stringify(trimmed));
+      return;
+    }
+    localStorage.setItem(`bc_tr_cache_${lang}`, JSON.stringify(cache));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export const SiteTranslator: React.FC = () => {
   const { language } = useApp();
   const location = useLocation();
   const originalTextMap = useRef(new WeakMap<Text, string>());
   const lastTranslatedMap = useRef(new WeakMap<Text, string>());
   const originalPlaceholderMap = useRef(new WeakMap<Element, string>());
+  const originalTitleMap = useRef(new WeakMap<Element, string>());
   const hasTranslatedRef = useRef(false);
+  const inFlightKeys = useRef(new Set<string>());
 
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = RTL_LANGUAGES.has(language) ? 'rtl' : 'ltr';
 
-    const translateText = (raw: string): string => {
-      if (language === 'en') return raw;
+    let active = true;
+    const cache = readLangCache(language);
+
+    const lookupTranslation = (raw: string): { text: string; needsRemote: boolean; key?: string } => {
+      if (language === 'en') return { text: raw, needsRemote: false };
       const trimmed = raw.trim();
-      if (!trimmed) return raw;
+      if (!trimmed) return { text: raw, needsRemote: false };
       const normalized = trimmed.replace(/\s+/g, ' ');
       const start = raw.indexOf(trimmed);
       const lead = raw.slice(0, start);
@@ -156,17 +212,26 @@ export const SiteTranslator: React.FC = () => {
 
       const entry = PHRASE_TRANSLATIONS[trimmed] || PHRASE_TRANSLATIONS[normalized];
       if (entry && entry[language]) {
-        return `${lead}${entry[language]}${trail}`;
+        return { text: `${lead}${entry[language]}${trail}`, needsRemote: false };
       }
 
       for (const rule of DYNAMIC_PREFIX_MAP) {
         const match = normalized.match(rule.regex);
         if (match) {
-          return `${lead}${rule.render(match, language)}${trail}`;
+          return { text: `${lead}${rule.render(match, language)}${trail}`, needsRemote: false };
         }
       }
 
-      return raw;
+      const cached = cache[normalized];
+      if (cached) {
+        return { text: `${lead}${cached}${trail}`, needsRemote: false };
+      }
+
+      if (shouldAutoTranslateString(normalized)) {
+        return { text: raw, needsRemote: true, key: normalized };
+      }
+
+      return { text: raw, needsRemote: false };
     };
 
     const shouldSkipNode = (node: Node | null): boolean => {
@@ -183,12 +248,50 @@ export const SiteTranslator: React.FC = () => {
     let observer: MutationObserver | null = null;
     let timerId: number | null = null;
 
+    const fetchMissingTranslations = async (missingKeys: string[]) => {
+      if (language === 'en' || missingKeys.length === 0) return;
+      const toFetch = missingKeys.filter((k) => {
+        const fullKey = `${language}::${k}`;
+        if (inFlightKeys.current.has(fullKey) || cache[k]) return false;
+        inFlightKeys.current.add(fullKey);
+        return true;
+      });
+      if (toFetch.length === 0) return;
+
+      for (let i = 0; i < toFetch.length; i += 45) {
+        if (!active) return;
+        const batch = toFetch.slice(i, i + 45);
+        try {
+          const res = await fetch('/api/ai/translate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ targetLang: language, texts: batch }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { translations?: Record<string, string> };
+            if (data.translations) {
+              Object.assign(cache, data.translations);
+              writeLangCache(language, cache);
+              if (active) applyTranslations();
+            }
+          }
+        } catch {
+          // Non-fatal if offline
+        } finally {
+          for (const k of batch) {
+            inFlightKeys.current.delete(`${language}::${k}`);
+          }
+        }
+      }
+    };
+
     const applyTranslations = () => {
-      if (!document.body) return;
+      if (!document.body || !active) return;
       if (language === 'en' && !hasTranslatedRef.current) return;
 
       observer?.disconnect();
 
+      const missingSet = new Set<string>();
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       let current = walker.nextNode();
       while (current) {
@@ -197,7 +300,6 @@ export const SiteTranslator: React.FC = () => {
           const val = textNode.nodeValue ?? '';
           const prevOut = lastTranslatedMap.current.get(textNode);
 
-          // If React updated this text node's content dynamically, refresh its source text
           if (!originalTextMap.current.has(textNode) || (prevOut !== undefined && val !== prevOut)) {
             if (val.trim()) {
               originalTextMap.current.set(textNode, val);
@@ -206,10 +308,16 @@ export const SiteTranslator: React.FC = () => {
 
           const orig = originalTextMap.current.get(textNode);
           if (orig !== undefined) {
-            const nextVal = language === 'en' ? orig : translateText(orig);
-            lastTranslatedMap.current.set(textNode, nextVal);
-            if (textNode.nodeValue !== nextVal) {
-              textNode.nodeValue = nextVal;
+            if (language === 'en') {
+              lastTranslatedMap.current.set(textNode, orig);
+              if (textNode.nodeValue !== orig) textNode.nodeValue = orig;
+            } else {
+              const res = lookupTranslation(orig);
+              if (res.needsRemote && res.key) missingSet.add(res.key);
+              lastTranslatedMap.current.set(textNode, res.text);
+              if (textNode.nodeValue !== res.text) {
+                textNode.nodeValue = res.text;
+              }
             }
           }
         }
@@ -224,9 +332,33 @@ export const SiteTranslator: React.FC = () => {
           originalPlaceholderMap.current.set(el, placeholder);
         }
         const orig = originalPlaceholderMap.current.get(el) || '';
-        const nextVal = language === 'en' ? orig : translateText(orig);
-        if (el.getAttribute('placeholder') !== nextVal) {
-          el.setAttribute('placeholder', nextVal);
+        if (language === 'en') {
+          if (el.getAttribute('placeholder') !== orig) el.setAttribute('placeholder', orig);
+        } else {
+          const res = lookupTranslation(orig);
+          if (res.needsRemote && res.key) missingSet.add(res.key);
+          if (el.getAttribute('placeholder') !== res.text) {
+            el.setAttribute('placeholder', res.text);
+          }
+        }
+      });
+
+      const titled = document.body.querySelectorAll('[title]');
+      titled.forEach((el) => {
+        if (shouldSkipNode(el)) return;
+        const title = el.getAttribute('title') || '';
+        if (!originalTitleMap.current.has(el)) {
+          originalTitleMap.current.set(el, title);
+        }
+        const orig = originalTitleMap.current.get(el) || '';
+        if (language === 'en') {
+          if (el.getAttribute('title') !== orig) el.setAttribute('title', orig);
+        } else {
+          const res = lookupTranslation(orig);
+          if (res.needsRemote && res.key) missingSet.add(res.key);
+          if (el.getAttribute('title') !== res.text) {
+            el.setAttribute('title', res.text);
+          }
         }
       });
 
@@ -239,11 +371,17 @@ export const SiteTranslator: React.FC = () => {
           characterData: true,
         });
       }
+
+      if (missingSet.size > 0) {
+        void fetchMissingTranslations(Array.from(missingSet));
+      }
     };
 
     if (language === 'en') {
       applyTranslations();
-      return;
+      return () => {
+        active = false;
+      };
     }
 
     const schedule = () => {
@@ -258,6 +396,7 @@ export const SiteTranslator: React.FC = () => {
     applyTranslations();
 
     return () => {
+      active = false;
       observer?.disconnect();
       if (timerId !== null) window.clearTimeout(timerId);
     };
