@@ -110,22 +110,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const deleted = readDeletedIds('bc_deleted_designs');
     return EVENT_DESIGNS_CATALOG.filter((d) => !deleted.has(d.id));
   });
-  const [cart, setCart] = useState<CartItem[]>(() => {
+  const getUserScopeKey = (u: UserProfile | null): string =>
+    u ? (u.id || u.email || 'user').toLowerCase() : 'guest';
+
+  const readScopedJson = <T,>(key: string, fallback: T): T => {
     try {
-      const saved = localStorage.getItem('bc_cart');
-      return saved ? JSON.parse(saved) : [];
+      const saved = localStorage.getItem(key);
+      return saved ? (JSON.parse(saved) as T) : fallback;
     } catch {
-      return [];
+      return fallback;
     }
-  });
-  const [wishlist, setWishlist] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('bc_wishlist');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  };
+
   const [user, setUser] = useState<UserProfile | null>(() => {
     try {
       const saved = localStorage.getItem('bc_user');
@@ -135,6 +131,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('bc_token'));
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    let initialUser: UserProfile | null = null;
+    try {
+      const savedUser = localStorage.getItem('bc_user');
+      initialUser = savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      initialUser = null;
+    }
+    return readScopedJson<CartItem[]>(`bc_cart_${getUserScopeKey(initialUser)}`, []);
+  });
+  const [wishlist, setWishlist] = useState<string[]>(() => {
+    let initialUser: UserProfile | null = null;
+    try {
+      const savedUser = localStorage.getItem('bc_user');
+      initialUser = savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      initialUser = null;
+    }
+    return readScopedJson<string[]>(`bc_wishlist_${getUserScopeKey(initialUser)}`, []);
+  });
   const [envStats, setEnvStats] = useState<EnvironmentalStat[]>(() => {
     try {
       const saved = localStorage.getItem('bc_env_stats_v3');
@@ -241,12 +257,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('bc_cart', JSON.stringify(cart));
-  }, [cart]);
+    localStorage.setItem(`bc_cart_${getUserScopeKey(user)}`, JSON.stringify(cart));
+  }, [cart, user]);
 
   useEffect(() => {
-    localStorage.setItem('bc_wishlist', JSON.stringify(wishlist));
-  }, [wishlist]);
+    localStorage.setItem(`bc_wishlist_${getUserScopeKey(user)}`, JSON.stringify(wishlist));
+  }, [wishlist, user]);
 
   useEffect(() => {
     localStorage.setItem('bc_ai_designs', JSON.stringify(savedAiDesigns));
@@ -299,16 +315,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const login = (newUser: UserProfile, newToken: string) => {
+    localStorage.removeItem('bc_cart');
+    localStorage.removeItem('bc_wishlist');
+    const nextScope = getUserScopeKey(newUser);
+    const savedUserCart = readScopedJson<CartItem[]>(`bc_cart_${nextScope}`, []);
+    const savedUserWishlist = readScopedJson<string[]>(`bc_wishlist_${nextScope}`, []);
     setUser(newUser);
     setToken(newToken);
+    setCart(savedUserCart);
+    setWishlist(savedUserWishlist);
     localStorage.setItem('bc_user', JSON.stringify(newUser));
     localStorage.setItem('bc_token', newToken);
   };
 
   const logout = async () => {
     const activeToken = token;
+    if (user) {
+      localStorage.setItem(`bc_cart_${getUserScopeKey(user)}`, JSON.stringify(cart));
+      localStorage.setItem(`bc_wishlist_${getUserScopeKey(user)}`, JSON.stringify(wishlist));
+    }
+    localStorage.removeItem('bc_cart');
+    localStorage.removeItem('bc_cart_guest');
+    localStorage.removeItem('bc_wishlist');
+    localStorage.removeItem('bc_wishlist_guest');
     setUser(null);
     setToken(null);
+    setCart([]);
+    setWishlist([]);
     localStorage.removeItem('bc_user');
     localStorage.removeItem('bc_token');
     if (activeToken) {
