@@ -92,8 +92,13 @@ ordersRouter.post('/checkout', optionalAuth, async (req, res, next) => {
           0
         );
         const availablePoints = Math.max(0, earned - alreadyRedeemed);
-        const maxAllowedByOrder = Math.floor(subtotalInr * 0.25);
-        verifiedPointsRedeemed = Math.min(pointsToRedeem, availablePoints, maxAllowedByOrder);
+        const maxAllowedDiscountRupees = Math.floor(subtotalInr * 0.25);
+        const redeemableRupees = Math.min(
+          Math.floor(pointsToRedeem / 10),
+          Math.floor(availablePoints / 10),
+          maxAllowedDiscountRupees
+        );
+        verifiedPointsRedeemed = redeemableRupees * 10;
       }
     }
 

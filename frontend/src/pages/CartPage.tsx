@@ -37,9 +37,12 @@ export const CartPage: React.FC = () => {
 
   const discountRate = appliedCode ? DISCOUNT_CODES[appliedCode] || 0 : 0;
   const discountAmount = Math.round(cartSubtotal * discountRate);
-  const maxRedeemablePoints = Math.min(availablePoints, Math.floor(cartSubtotal * 0.25));
-  const pointsToRedeem = useBloomPoints ? maxRedeemablePoints : 0;
-  const pointsDiscount = pointsToRedeem; // 1 Bloom Point = ₹1
+  const maxRedeemableRupees = Math.min(
+    Math.floor(availablePoints / 10),
+    Math.floor(cartSubtotal * 0.25)
+  );
+  const pointsToRedeem = useBloomPoints ? maxRedeemableRupees * 10 : 0;
+  const pointsDiscount = useBloomPoints ? maxRedeemableRupees : 0; // 10 Bloom Points = ₹1
   const deliveryCharge = cartSubtotal === 0 ? 0 : cartSubtotal >= 999 ? 0 : 79;
   const finalTotal = Math.max(
     1,
@@ -183,12 +186,12 @@ export const CartPage: React.FC = () => {
                   <p className="text-xs font-bold text-forest">Pay using Bloom Points</p>
                   <p className="text-[11px] text-forest/70">
                     {user
-                      ? `Available: ${availablePoints.toLocaleString('en-IN')} pts (1 pt = ₹1, up to 25% off)`
+                      ? `Available: ${availablePoints.toLocaleString('en-IN')} pts (10 pts = ₹1, up to ₹${maxRedeemableRupees} off)`
                       : 'Sign in to redeem your Bloom Reward Points'}
                   </p>
                 </div>
               </div>
-              {user && availablePoints > 0 && (
+              {user && maxRedeemableRupees > 0 && (
                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-forest">
                   <input
                     type="checkbox"
@@ -196,7 +199,7 @@ export const CartPage: React.FC = () => {
                     onChange={(e) => setUseBloomPoints(e.target.checked)}
                     className="h-4 w-4 accent-magenta"
                   />
-                  Use {maxRedeemablePoints}
+                  Use {maxRedeemableRupees * 10} pts (-₹{maxRedeemableRupees})
                 </label>
               )}
             </div>

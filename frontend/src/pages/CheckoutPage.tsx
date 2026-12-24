@@ -78,6 +78,7 @@ export const CheckoutPage: React.FC = () => {
 
   const [availablePoints, setAvailablePoints] = useState(0);
   const [useBloomPoints, setUseBloomPoints] = useState(Boolean(state.pointsToRedeem && state.pointsToRedeem > 0));
+  const [orderConfirmed, setOrderConfirmed] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -97,14 +98,15 @@ export const CheckoutPage: React.FC = () => {
   }, [token]);
 
   const discountAmount = state.discountAmount || 0;
-  const maxRedeemablePoints = Math.min(availablePoints, Math.floor(cartSubtotal * 0.25));
-  const pointsToRedeem = useBloomPoints ? maxRedeemablePoints : 0;
-  const pointsDiscount = pointsToRedeem;
-  const deliveryCharge = state.deliveryCharge ?? (cartSubtotal >= 999 ? 0 : 79);
-  const finalTotal = Math.max(
-    1,
-    cartSubtotal - discountAmount - pointsDiscount + deliveryCharge
+  const maxRedeemableRupees = Math.min(
+    Math.floor(availablePoints / 10),
+    Math.floor(cartSubtotal * 0.25)
   );
+  const pointsToRedeem = useBloomPoints ? maxRedeemableRupees * 10 : 0;
+  const pointsDiscount = useBloomPoints ? maxRedeemableRupees : 0; // 10 Bloom Points = ₹1
+  const deliveryCharge = state.deliveryCharge ?? (cartSubtotal >= 999 ? 0 : 79);
+  const actualTotal = Math.max(1, cartSubtotal - discountAmount + deliveryCharge);
+  const finalTotal = Math.max(1, actualTotal - pointsDiscount);
 
   const [form, setForm] = useState({
     fullName: '',
@@ -699,9 +701,120 @@ export const CheckoutPage: React.FC = () => {
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <h1 className="font-display text-4xl font-semibold text-forest sm:text-5xl">Checkout</h1>
 
+      {/* Step 1: Confirm Order & Optional Bloom Points Discount (Shown BEFORE Address & Payment) */}
+      <div className="mt-8 rounded-3xl border border-forest/10 bg-white p-6 shadow-soft sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-magenta">
+              Step 1 of 3
+            </span>
+            <h2 className="font-display text-2xl font-semibold text-forest">
+              Confirm Order &amp; Bloom Points
+            </h2>
+          </div>
+          {orderConfirmed && (
+            <button
+              type="button"
+              onClick={() => setOrderConfirmed(false)}
+              className="rounded-full border border-plum/20 px-3.5 py-1 text-xs font-semibold text-plum hover:border-magenta hover:text-magenta"
+            >
+              Edit Order / Points
+            </button>
+          )}
+        </div>
+
+        <div className="mt-4 max-h-56 space-y-2.5 overflow-y-auto pr-1 text-xs">
+          {cart.map((item) => (
+            <div key={item.product.id} className="flex justify-between gap-2 border-b border-forest/5 pb-2">
+              <span className="text-forest/80">
+                {item.product.name} × {item.quantity}
+              </span>
+              <span className="font-semibold text-forest">
+                ₹{(item.product.priceInr * item.quantity).toLocaleString('en-IN')}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 space-y-2 border-t border-forest/10 pt-4 text-sm">
+          <div className="flex justify-between text-forest/75">
+            <span>Subtotal</span>
+            <span>₹{cartSubtotal.toLocaleString('en-IN')}</span>
+          </div>
+          {discountAmount > 0 && (
+            <div className="flex justify-between text-emerald-700">
+              <span>Promo Discount</span>
+              <span>-₹{discountAmount.toLocaleString('en-IN')}</span>
+            </div>
+          )}
+          <div className="flex justify-between text-forest/75">
+            <span>Delivery</span>
+            <span>{deliveryCharge === 0 ? 'Free' : `₹${deliveryCharge}`}</span>
+          </div>
+          <div className="flex justify-between text-forest/80 font-medium">
+            <span>Actual Order Amount</span>
+            <span>₹{actualTotal.toLocaleString('en-IN')}</span>
+          </div>
+
+          {availablePoints >= 10 && !orderConfirmed && (
+            <div className="rounded-xl border border-amber-300/60 bg-amber-50/70 p-3 text-xs">
+              <label className="flex cursor-pointer items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-semibold text-forest">
+                  <Award className="h-4 w-4 text-amber-600" />
+                  Use Bloom Points ({availablePoints.toLocaleString('en-IN')} pts avail. · 10 pts = ₹1)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={useBloomPoints}
+                  onChange={(e) => setUseBloomPoints(e.target.checked)}
+                  className="h-4 w-4 accent-magenta"
+                />
+              </label>
+              {pointsDiscount > 0 && (
+                <p className="mt-1 text-[11px] font-medium text-amber-800">
+                  Saving ₹{pointsDiscount.toLocaleString('en-IN')} using {pointsToRedeem} Bloom Points
+                </p>
+              )}
+            </div>
+          )}
+
+          {pointsDiscount > 0 && (
+            <div className="flex justify-between text-amber-700 font-medium">
+              <span>Bloom Points Discount ({pointsToRedeem} pts)</span>
+              <span>-₹{pointsDiscount.toLocaleString('en-IN')}</span>
+            </div>
+          )}
+
+          <div className="flex justify-between border-t border-forest/10 pt-3 text-base font-bold text-forest">
+            <span>Payable Amount</span>
+            <span>₹{finalTotal.toLocaleString('en-IN')}</span>
+          </div>
+        </div>
+
+        {!orderConfirmed && (
+          <button
+            type="button"
+            onClick={() => setOrderConfirmed(true)}
+            className="btn-primary mt-5 w-full sm:w-auto"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            Confirm Order &amp; Continue to Address
+          </button>
+        )}
+      </div>
+
+      {/* Step 2 & 3: Shipping Address & Payment (Shown after Confirm Order) */}
+      {orderConfirmed && (
       <form onSubmit={handleCheckout} className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="space-y-6 rounded-3xl border border-forest/10 bg-white p-6 shadow-soft lg:col-span-2 sm:p-8">
-          <h2 className="font-display text-2xl font-semibold text-forest">Shipping &amp; Billing</h2>
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-magenta">
+              Step 2 &amp; 3
+            </span>
+            <h2 className="font-display text-2xl font-semibold text-forest">
+              Shipping Address &amp; Payment
+            </h2>
+          </div>
 
           {error && (
             <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
@@ -866,27 +979,6 @@ export const CheckoutPage: React.FC = () => {
                 <span>-₹{discountAmount.toLocaleString('en-IN')}</span>
               </div>
             )}
-            {availablePoints > 0 && (
-              <div className="rounded-xl border border-amber-300/60 bg-amber-50/70 p-2.5 text-xs">
-                <label className="flex cursor-pointer items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 font-semibold text-forest">
-                    <Award className="h-3.5 w-3.5 text-amber-600" />
-                    Use Bloom Points ({availablePoints} avail.)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={useBloomPoints}
-                    onChange={(e) => setUseBloomPoints(e.target.checked)}
-                    className="h-4 w-4 accent-magenta"
-                  />
-                </label>
-                {pointsDiscount > 0 && (
-                  <p className="mt-1 text-[11px] font-medium text-amber-800">
-                    Saving ₹{pointsDiscount.toLocaleString('en-IN')} using {pointsToRedeem} Bloom Points
-                  </p>
-                )}
-              </div>
-            )}
             {pointsDiscount > 0 && (
               <div className="flex justify-between text-amber-700 font-medium">
                 <span>Bloom Points ({pointsToRedeem} pts)</span>
@@ -914,6 +1006,7 @@ export const CheckoutPage: React.FC = () => {
           </p>
         </div>
       </form>
+      )}
     </div>
   );
 };
