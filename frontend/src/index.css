@@ -122,6 +122,7 @@ html.dark .bg-white\/95 {
 }
 
 html.dark .bg-cream,
+html.dark .bg-cream\/60,
 html.dark .bg-cream\/80,
 html.dark .bg-cream\/90,
 html.dark .bg-cream\/95,
@@ -134,6 +135,7 @@ html.dark .bg-forest-100 {
 }
 
 html.dark .bg-blush,
+html.dark .bg-blush\/35,
 html.dark .bg-blush\/40,
 html.dark .bg-blush\/50,
 html.dark .bg-blush\/60,
@@ -156,11 +158,14 @@ html.dark .bg-emerald-50\/70 {
 }
 
 html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
 html.dark .bg-amber-100 {
   background-color: rgba(245, 158, 11, 0.2);
 }
 
 html.dark .bg-rose-50,
+html.dark .bg-red-50,
+html.dark .bg-red-100,
 html.dark .hover\:bg-rose-50:hover {
   background-color: rgba(244, 63, 94, 0.2);
 }
@@ -292,7 +297,9 @@ html.dark .text-amber-900 {
 }
 
 html.dark .text-rose-700,
-html.dark .text-rose-800 {
+html.dark .text-rose-800,
+html.dark .text-red-700,
+html.dark .text-red-800 {
   color: #FDA4AF;
 }
 
@@ -318,7 +325,10 @@ html.dark .border-plum\/20,
 html.dark .border-plum\/25,
 html.dark .border-emerald-200,
 html.dark .border-rose-200,
-html.dark .border-amber-200 {
+html.dark .border-red-200,
+html.dark .border-red-300,
+html.dark .border-amber-200,
+html.dark .border-amber-300\/60 {
   border-color: var(--bc-border);
 }
 
